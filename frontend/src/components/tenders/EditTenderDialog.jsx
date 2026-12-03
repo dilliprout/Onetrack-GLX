@@ -58,7 +58,7 @@ import {
 import { listUsers } from "../../services/users";
 import { usePermissions } from "../../hooks/usePermissions";
 import { overlayPendingPayload } from "../../lib/pendingEdit";
-import { actsAs } from "../../lib/roles";
+import { actsAs, isReportingManagerUser, isBidOwnerCandidate } from "../../lib/roles";
 import { RejectReasonDialog } from "./RejectReasonDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { StageModificationWarningDialog } from "./StageModificationWarningDialog";
@@ -341,6 +341,8 @@ export function EditTenderDialog({
     setProducts((prev) =>
       prev.length > 1 ? prev.filter((p) => p.id !== id) : prev,
     );
+  const bidOwners = users.filter((u) => u.id === form.bid_owner_id || isBidOwnerCandidate(u));
+  const reportingManagers = users.filter((u) => isReportingManagerUser(u));
   const accountManagers = users.filter((u) => actsAs(u, "ACCOUNT_MANAGER"));
   const presalesUsers = users.filter((u) => actsAs(u, "PRE_SALES"));
 
@@ -1581,7 +1583,7 @@ export function EditTenderDialog({
                                   Select Bid Owner
                                 </DropdownMenuLabel>
                                 <DropdownMenuSeparator />
-                                {users.map((u) => (
+                                {bidOwners.map((u) => (
                                   <DropdownMenuItem
                                     key={u.id}
                                     onSelect={() => {
@@ -1618,11 +1620,16 @@ export function EditTenderDialog({
                                 >
                                   <span>
                                     {form.reporting_manager_id
-                                      ? (users.find(
+                                      ? (reportingManagers.find(
                                           (u) =>
                                             u.id === form.reporting_manager_id,
-                                        )?.full_name ?? "Select manager...")
-                                      : "Select manager..."}
+                                        )?.full_name ??
+                                        users.find(
+                                          (u) =>
+                                            u.id === form.reporting_manager_id,
+                                        )?.full_name ??
+                                        "Select manager...")
+                                      : "None (Unassigned)"}
                                   </span>
                                   <ChevronDown className="size-3 text-muted-foreground ml-auto" />
                                 </Button>
@@ -1632,16 +1639,31 @@ export function EditTenderDialog({
                                   Select Reporting Manager
                                 </DropdownMenuLabel>
                                 <DropdownMenuSeparator />
-                                {users.map((u) => (
-                                  <DropdownMenuItem
-                                    key={u.id}
-                                    onSelect={() =>
-                                      set("reporting_manager_id", u.id)
-                                    }
-                                  >
-                                    {u.full_name}
+                                <DropdownMenuItem
+                                  onSelect={() =>
+                                    set("reporting_manager_id", "")
+                                  }
+                                >
+                                  <span className="text-muted-foreground italic">
+                                    None (Unassigned)
+                                  </span>
+                                </DropdownMenuItem>
+                                {reportingManagers.length === 0 ? (
+                                  <DropdownMenuItem disabled>
+                                    No users hold the Reporting Manager role yet
                                   </DropdownMenuItem>
-                                ))}
+                                ) : (
+                                  reportingManagers.map((u) => (
+                                    <DropdownMenuItem
+                                      key={u.id}
+                                      onSelect={() =>
+                                        set("reporting_manager_id", u.id)
+                                      }
+                                    >
+                                      {u.full_name}
+                                    </DropdownMenuItem>
+                                  ))
+                                )}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </Field>

@@ -73,3 +73,71 @@ export function validateEmd(form, emdOnlineOn, emdDdOn) {
   }
   return e;
 }
+
+/**
+ * Normalizes an extracted date value into strict "YYYY-MM-DD" for HTML5 <input type="date">.
+ * Accepts YYYY-MM-DD, YYYY-MM-DDTHH:mm(:ss), YYYY-MM-DD HH:mm(:ss), and DD-MM-YYYY / DD/MM/YYYY.
+ */
+export function normalizeExtractedDate(val) {
+  if (!val) return "";
+  const s = String(val).trim();
+  const datePart = s.split(/[T\s]/)[0];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return datePart;
+  const dmy = datePart.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  if (dmy) {
+    const dd = dmy[1].padStart(2, "0");
+    const mm = dmy[2].padStart(2, "0");
+    const yyyy = dmy[3];
+    if (Number(mm) >= 1 && Number(mm) <= 12 && Number(dd) >= 1 && Number(dd) <= 31) {
+      return `${yyyy}-${mm}-${dd}`;
+    }
+  }
+  return "";
+}
+
+/**
+ * Normalizes an extracted datetime value into strict "YYYY-MM-DDTHH:mm" for HTML5 <input type="datetime-local">.
+ */
+export function normalizeExtractedDateTime(val) {
+  if (!val) return "";
+  const s = String(val).trim();
+  const parts = s.split(/[T\s]+/);
+  const datePart = normalizeExtractedDate(parts[0]);
+  if (!datePart) return "";
+  if (parts[1]) {
+    const tm = parts[1].match(/^(\d{1,2}):(\d{2})/);
+    if (tm) {
+      const hh = tm[1].padStart(2, "0");
+      const mm = tm[2];
+      return `${datePart}T${hh}:${mm}`;
+    }
+  }
+  return `${datePart}T16:00`;
+}
+
+/**
+ * Resolves total tender quantity from extracted payload: prefers top-level `quantity`,
+ * else sums product item quantities.
+ */
+export function resolveExtractedQuantity(data) {
+  if (!data) return "";
+  if (data.quantity !== undefined && data.quantity !== null && String(data.quantity).trim() !== "") {
+    const q = Number(String(data.quantity).replace(/,/g, ""));
+    if (!isNaN(q) && q > 0) return String(q);
+  }
+  if (Array.isArray(data.products) && data.products.length > 0) {
+    const total = data.products.reduce((acc, p) => {
+      const q = Number(String(p?.quantity ?? p?.qty ?? 0).replace(/,/g, ""));
+      return acc + (!isNaN(q) && q > 0 ? q : 0);
+    }, 0);
+    if (total > 0) return String(total);
+  }
+  return "";
+}
+
+/** Converts a date/datetime string safely to ISO-8601 UTC or returns undefined. */
+export function toIsoOrUndefined(val) {
+  if (!val) return undefined;
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? undefined : d.toISOString();
+}

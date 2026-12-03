@@ -5,7 +5,7 @@ import time
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
-from typing import Tuple, Dict, Any, List
+from typing import Tuple, Dict, Any, List, Optional
 
 import pypdf
 from openai import AsyncOpenAI
@@ -76,14 +76,30 @@ CRITICAL INSTRUCTIONS:
 7. TENDER REFERENCE ID:
    - Extract the primary identifier (GeM Bid Number, Tender Notice Number, NIT Number, RFP ID, or E-Tender Notice No.) into "gem_bid_no".
 
-8. DATES:
-   - "start_date": Map Publication Date, Notice / NIT Release Date, Issue Date, or Bid Start Date to standard ISO-8601 "YYYY-MM-DD".
-   - "end_date": Map Bid Submission End Date, Due Date, Closing Date, Bid Deadline, or Last Date of Submission to standard ISO-8601 "YYYY-MM-DD".
+8. DATES & SUBMISSION TIME:
+   - "start_date": Map Bid Start Date/Time, Publication Date, Publish Date, Document Download Start Date, NIT Release Date, Issue Date, or GeM header "Dated" to strict ISO-8601 "YYYY-MM-DD". (Indian GeM/tender dates use DD-MM-YYYY, e.g. "02-12-2026" -> "2026-12-02". NEVER swap day and month.)
+   - "end_date": Map Bid End Date/Time, Bid Submission End Date, Due Date, Closing Date, Bid Deadline, or Last Date of Submission to strict ISO-8601 "YYYY-MM-DDTHH:MM" using 24-hour time!
+     * Example: "Bid End Date/Time: 22-12-2026 14:00:00" -> "2026-12-22T14:00" (NOT 16:00).
+     * Example: "Last Date: 23/12/2025 at 04:00 PM" -> "2025-12-23T16:00".
+     * If no submission time is mentioned in the document, return "YYYY-MM-DD".
    - Never leave end_date null if a closing date or submission deadline is mentioned in the document!
 
-9. PORTAL & BID TYPE DETECTION:
-   - Identify portal_source: "GeM", "CPWD", "CPP Portal", "State Portal", "Railway (IREPS)", "Defence (DRDO/MOD)", or "Other".
-   - If it contains a GeM Bid Number (e.g., GEM/2026/B/...), set portal_source = "GeM" and bid_type = "GEM".
+9. PORTAL, BID TYPE, CATEGORY, SCOPE TYPE & QUANTITY:
+   - "portal_source": "GeM", "CPPP", "eProcure", "Private", "RTC", or "Other".
+   - If it contains a GeM Bid Number (e.g., GEM/2026/B/...), set portal_source = "GeM".
+   - "bid_type": If the document states "Bid to RA enabled: Yes" (Reverse Auction enabled), set "BID_TO_RA"; otherwise "BID" (or "OPEN"/"LIMITED"/"EOI" for non-GeM portals).
+   - "category" (Category / Scope Group): Classify into OneTrack's domain categories:
+     * Standard options: "End computing", "IT infra", "Non-IT infra", "Security", "Cloud", "Surveillance", "Software", "Manpower-augmentation".
+     * If the tender is specifically for a major software vendor/OEM (especially Microsoft licenses, M365, Azure, Windows/SQL, Microsoft Unified/Premier Support), output "Software / Microsoft" (similarly "Software / AutoDesk", "Software / RedHat" if specific to those vendors).
+     * NEVER return generic GeM labels like "SERVICES", "GOODS", or "WORKS" for category!
+   - "scope_type" (Scope Type): MUST be one of OneTrack's exact classifications:
+     * "Supply" (pure hardware/software procurement/purchase without installation/support scope)
+     * "Implementation" (installation, deployment, migration, configuration without hardware supply)
+     * "Supply + Implementation" (SITC — Supply, Installation, Testing & Commissioning)
+     * "Support" (AMC, Technical Support, Unified/Premier Support, Managed Services, Warranty/O&M/Maintenance, Subscription Support)
+     * "N/A"
+     * NEVER output "SERVICES", "GOODS", "AMC", or "TURNKEY" for scope_type!
+   - "quantity": Extract the overall tender quantity (check GeM "Total Quantity" on page 1, e.g. "Total Quantity: 110" -> 110, or sum all BOQ item quantities). Do NOT return 1 when the document specifies a total quantity like 110!
 
 10. BOQ PRODUCTS & OEM IDENTIFICATION:
     - Extract distinct items, quantities, units (e.g. Nos, Box, Mtr, RMT, Set), and brief specifications into the products list.
@@ -123,8 +139,9 @@ JSON STRUCTURE TO RETURN:
   "portal_source": string,               // "GeM", "CPWD", "CPP Portal", "Railway (IREPS)", "State Portal", "Other"
   "tender_link": string or null,
   "bid_type": string,                    // "GEM", "OPEN", "LIMITED", "EOI", etc.
-  "category": string,                    // "SERVICES", "GOODS", "WORKS", or "CONSULTING"
-  "scope_type": string,                   // "SUPPLY", "SERVICES", "TURNKEY", or "AMC"
+  "category": string,                    // OneTrack Category / Scope Group: "Software / Microsoft", "Software", "Security", "Cloud", "IT infra", "End computing", "Surveillance", "Non-IT infra", "Manpower-augmentation"
+  "scope_type": string,                  // Exact OneTrack value: "Supply", "Implementation", "Supply + Implementation", "Support", or "N/A"
+  "quantity": number or null,            // Total tender quantity (e.g. GeM Total Quantity = 110, or sum of BOQ items)
   "estimated_value": number or null,     // In INR. Return null if not disclosed in document
   "emd_amount": number or null,          // Fixed EMD in INR (e.g. 50000)
   "emd_percentage": number or null,      // Formula EMD percentage (e.g. 1.0 or 2.0)
@@ -140,8 +157,8 @@ JSON STRUCTURE TO RETURN:
   "bg_required": boolean,                // True if Performance Security / PBG is required
   "bg_rate": number or null,             // Percentage number ONLY (e.g. 10 or 5 or 3, NOT a Rupee amount)
   "bg_duration_months": number or null,  // In months (e.g. 63 for 5 yrs + 3 mos)
-  "start_date": string or null,
-  "end_date": string or null,
+  "start_date": string or null,          // YYYY-MM-DD
+  "end_date": string or null,            // YYYY-MM-DDTHH:MM (24-hour clock, e.g. "2026-12-22T14:00") or YYYY-MM-DD if time absent
   "high_level_scope": string or null,
   "emd_bank_name": string or null,
   "emd_beneficiary": string or null,
@@ -248,11 +265,388 @@ def _is_valid_iso_date(d_str: Any) -> bool:
     if not d_str or not isinstance(d_str, str):
         return False
     try:
-        clean = d_str.split("T")[0]
+        clean = re.split(r"[T\s]", d_str.strip())[0]
         datetime.strptime(clean, "%Y-%m-%d")
         return True
     except Exception:
         return False
+
+
+def _parse_date_to_iso(val: Any) -> Optional[str]:
+    """Parses common ISO, Indian numeric (DD-MM-YYYY / DD/MM/YYYY), or textual dates into YYYY-MM-DD."""
+    if not val or not isinstance(val, str):
+        return None
+    s = val.strip()
+    if not s or s.lower() == "null":
+        return None
+
+    date_part = re.split(r"[T\s]", s)[0]
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%Y/%m/%d"):
+        try:
+            dt = datetime.strptime(date_part, fmt)
+            return dt.strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+
+    # Fallback: scan inside longer string e.g. "22-12-2026 at 14:00:00" or "22 Dec 2026"
+    m_ymd = re.search(r"\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b", s)
+    if m_ymd:
+        y, mo, d = m_ymd.groups()
+        try:
+            return datetime(int(y), int(mo), int(d)).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+
+    m_dmy = re.search(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b", s)
+    if m_dmy:
+        d, mo, y = m_dmy.groups()
+        try:
+            return datetime(int(y), int(mo), int(d)).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+
+    for fmt in ("%d %b %Y", "%d %B %Y", "%b %d, %Y", "%B %d, %Y"):
+        cleaned = re.sub(r"\s+", " ", s.split(" at ")[0].strip())
+        try:
+            return datetime.strptime(cleaned, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    return None
+
+
+def _extract_hhmm_from_snippet(snippet: str) -> Optional[str]:
+    """Extracts 24-hour HH:MM from either 12h (AM/PM) or 24h (HH:MM / HH:MM:SS) timestamps."""
+    if not snippet:
+        return None
+
+    # 1. Explicit 12-hour format with AM/PM
+    m_ampm = re.search(
+        r"(?<!\d)(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(p\.?m\.?|a\.?m\.?)\b",
+        snippet,
+        re.IGNORECASE,
+    )
+    if m_ampm:
+        hr = int(m_ampm.group(1))
+        mn = int(m_ampm.group(2))
+        ampm = m_ampm.group(3).lower().replace(".", "")
+        if 1 <= hr <= 12 and 0 <= mn <= 59:
+            if ampm == "pm" and hr < 12:
+                hr += 12
+            elif ampm == "am" and hr == 12:
+                hr = 0
+            return f"{hr:02d}:{mn:02d}"
+
+    # 2. 24-hour clock format with colon (e.g., 14:00:00, 14:00, 09:30)
+    m_24 = re.search(r"(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?!\d)", snippet)
+    if m_24:
+        hr = int(m_24.group(1))
+        mn = int(m_24.group(2))
+        return f"{hr:02d}:{mn:02d}"
+
+    return None
+
+
+def _find_end_time_in_text(end_iso_date: str, raw_text: str) -> Optional[str]:
+    """Finds the closing/submission HH:MM near closing keywords or near the extracted end date."""
+    if not end_iso_date or not raw_text:
+        return None
+
+    try:
+        dt = datetime.strptime(end_iso_date, "%Y-%m-%d")
+    except ValueError:
+        return None
+
+    # Build date patterns matching how the date appears in Indian tenders
+    d_pad, m_pad, y = dt.strftime("%d"), dt.strftime("%m"), dt.strftime("%Y")
+    d_raw, m_raw = str(dt.day), str(dt.month)
+    date_variants = [
+        f"{d_pad}-{m_pad}-{y}",
+        f"{d_pad}/{m_pad}/{y}",
+        f"{d_pad}.{m_pad}.{y}",
+        f"{y}-{m_pad}-{d_pad}",
+        f"{d_raw}-{m_raw}-{y}",
+        f"{d_raw}/{m_raw}/{y}",
+    ]
+
+    # Priority 1: Look near Bid End / Closing / Submission Deadline labels (avoiding Opening Date)
+    label_re = re.compile(
+        r"(?:bid\s*end\s*date(?:\s*/\s*time|\s+and\s+time)?|"
+        r"bid\s*submission\s*end(?:\s*date)?|"
+        r"last\s*date(?:\s*(?:&|and)\s*time)?\s*(?:of|for)?\s*(?:bid\s*)?submission|"
+        r"submission\s*deadline|closing\s*date(?:\s*/\s*time)?|due\s*date(?:\s*/\s*time)?)",
+        re.IGNORECASE,
+    )
+    for m in label_re.finditer(raw_text):
+        window = raw_text[m.start():min(len(raw_text), m.end() + 140)]
+        # Stop window before "Bid Opening" so we don't pick opening time (e.g. 14:30)
+        opening_cut = re.search(r"bid\s*opening|opening\s*date", window, re.IGNORECASE)
+        if opening_cut:
+            window = window[:opening_cut.start()]
+        hhmm = _extract_hhmm_from_snippet(window)
+        if hhmm:
+            return hhmm
+
+    # Priority 2: Look immediately after any occurrence of the end date in raw_text
+    for dv in date_variants:
+        for idx in [m.start() for m in re.finditer(re.escape(dv), raw_text)]:
+            prefix = raw_text[max(0, idx - 45):idx].lower()
+            if "opening" in prefix and "end" not in prefix and "closing" not in prefix:
+                continue
+            after_snippet = raw_text[idx + len(dv):min(len(raw_text), idx + len(dv) + 45)]
+            hhmm = _extract_hhmm_from_snippet(after_snippet)
+            if hhmm:
+                return hhmm
+
+    return None
+
+
+def _normalize_end_datetime(end_val: Any, raw_text: str) -> Optional[str]:
+    """Normalizes end_date to YYYY-MM-DDTHH:MM for HTML5 datetime-local inputs."""
+    if not end_val or not isinstance(end_val, str):
+        return None
+    end_clean = end_val.strip()
+    iso_date = _parse_date_to_iso(end_clean)
+    if not iso_date:
+        return None
+
+    # Extract any time returned by the LLM after the date portion
+    llm_hhmm: Optional[str] = None
+    m_time = re.search(r"(?:T|\s+)(\d{1,2}[:.]\d{2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?)", end_clean, re.IGNORECASE)
+    if m_time:
+        llm_hhmm = _extract_hhmm_from_snippet(m_time.group(1))
+
+    doc_hhmm = _find_end_time_in_text(iso_date, raw_text)
+    if doc_hhmm and (not llm_hhmm or llm_hhmm == "16:00"):
+        final_hhmm = doc_hhmm
+    else:
+        final_hhmm = llm_hhmm or doc_hhmm or "16:00"
+
+    return f"{iso_date}T{final_hhmm}"
+
+
+def _normalize_start_date(start_val: Any, end_iso_dt: Optional[str], raw_text: str) -> Optional[str]:
+    """Normalizes start_date to strict YYYY-MM-DD, with labeled-date & window fallbacks."""
+    end_day = end_iso_dt.split("T")[0] if end_iso_dt else None
+    parsed = _parse_date_to_iso(start_val)
+    if parsed and (not end_day or parsed <= end_day):
+        return parsed
+
+    # Priority 1: Search explicit Start / Publication / Dated labels in raw_text
+    start_label_re = re.compile(
+        r"(?:bid\s*start\s*date(?:\s*/\s*time)?|publish(?:ed|ication)?\s*date(?:\s*/\s*time)?|"
+        r"document\s*download\s*start(?:\s*date)?|release\s*date|issue\s*date|nit\s*date|"
+        r"dated)\s*[:/\-]?\s*([^\n]{6,40})",
+        re.IGNORECASE,
+    )
+    for m in start_label_re.finditer(raw_text):
+        cand = _parse_date_to_iso(m.group(1))
+        if cand and (not end_day or cand <= end_day):
+            return cand
+
+    # Priority 2: Valid numeric dates within 180 days before end_day
+    if end_day:
+        try:
+            end_dt = datetime.strptime(end_day, "%Y-%m-%d")
+            min_dt = end_dt - timedelta(days=180)
+            for d_s, m_s, y_s in re.findall(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b", raw_text):
+                try:
+                    cand_dt = datetime(int(y_s), int(m_s), int(d_s))
+                    if min_dt <= cand_dt < end_dt:
+                        return cand_dt.strftime("%Y-%m-%d")
+                except ValueError:
+                    continue
+            return (end_dt - timedelta(days=14)).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+
+    return parsed
+
+
+_SCOPE_TYPE_MAP = {
+    "supply": "Supply",
+    "goods": "Supply",
+    "procurement": "Supply",
+    "implementation": "Implementation",
+    "deployment": "Implementation",
+    "installation": "Implementation",
+    "supply + implementation": "Supply + Implementation",
+    "supply and implementation": "Supply + Implementation",
+    "turnkey": "Supply + Implementation",
+    "sitc": "Supply + Implementation",
+    "support": "Support",
+    "amc": "Support",
+    "maintenance": "Support",
+    "managed services": "Support",
+    "n/a": "N/A",
+    "na": "N/A",
+}
+
+
+def _normalize_category_and_scope(extracted_dict: Dict[str, Any], raw_text: str) -> None:
+    """Aligns category and scope_type with OneTrack conventions (e.g. Software / Microsoft, Support)."""
+    title = str(extracted_dict.get("title") or "")
+    scope = str(extracted_dict.get("high_level_scope") or "")
+    prods = extracted_dict.get("products") or []
+    prod_text = " ".join(
+        f"{p.get('name', '')} {p.get('product', '')} {p.get('oem_name', '')} {p.get('oem', '')} {p.get('specifications', '')} {p.get('description', '')}"
+        for p in prods if isinstance(p, dict)
+    )
+    context_text = f"{title} {scope} {prod_text}".lower()
+    full_context = f"{context_text} {raw_text[:6000].lower()}"
+
+    # 1. Normalize scope_type to OneTrack's SCOPE_TYPES
+    raw_scope = str(extracted_dict.get("scope_type") or "").strip()
+    scope_key = raw_scope.lower()
+    if scope_key in _SCOPE_TYPE_MAP:
+        extracted_dict["scope_type"] = _SCOPE_TYPE_MAP[scope_key]
+    else:
+        # Infer from context (handles LLM returning "SERVICES" or empty)
+        has_support = any(k in context_text for k in [
+            "support", "amc", "annual maintenance", "maintenance", "managed service",
+            "warranty extension", "helpdesk", "unified support", "premier support",
+            "subscription renewal", "renewal of", "technical assistance",
+        ]) or any(k in full_context for k in ["annual maintenance contract", "unified support", "amc ", "support service"])
+        has_supply = any(k in context_text for k in ["supply", "procurement", "purchase", "license", "licenses", "hardware", "equipment"])
+        has_impl = any(k in context_text for k in ["installation", "commissioning", "implementation", "deployment", "integration", "sitc", "migration"])
+
+        if has_support and not has_impl:
+            extracted_dict["scope_type"] = "Support"
+        elif has_supply and has_impl:
+            extracted_dict["scope_type"] = "Supply + Implementation"
+        elif has_impl:
+            extracted_dict["scope_type"] = "Implementation"
+        elif has_support:
+            extracted_dict["scope_type"] = "Support"
+        else:
+            extracted_dict["scope_type"] = "Supply"
+
+    # 2. Normalize category to OneTrack's domain categories / vendor groups
+    raw_cat = str(extracted_dict.get("category") or "").strip()
+    cat_key = raw_cat.lower()
+    generic_bad_cats = {"", "services", "service", "goods", "works", "consulting", "other", "none", "null"}
+
+    has_microsoft = any(k in full_context for k in ["microsoft", "m365", "microsoft 365", "office 365", "o365", "azure", "windows server", "sql server"])
+    has_autodesk = "autodesk" in full_context or "autocad" in full_context
+    has_redhat = "redhat" in full_context or "red hat" in full_context
+
+    if cat_key in generic_bad_cats or cat_key in {"software", "software / saas", "cloud", "microsoft"}:
+        if has_microsoft:
+            extracted_dict["category"] = "Software / Microsoft"
+        elif has_autodesk:
+            extracted_dict["category"] = "Software / AutoDesk"
+        elif has_redhat:
+            extracted_dict["category"] = "Software / RedHat"
+        elif cat_key in {"software", "software / saas"} or any(k in context_text for k in ["software", "license", "subscription", "saas", "erp", "oracle", "vmware", "adobe", "sap"]):
+            extracted_dict["category"] = "Software"
+        elif cat_key == "cloud" or "cloud" in context_text:
+            extracted_dict["category"] = "Cloud"
+        elif any(k in context_text for k in ["firewall", "antivirus", "edr", "xdr", "soc", "siem", "security", "sophos", "fortinet", "palo alto", "checkpoint"]):
+            extracted_dict["category"] = "Security"
+        elif any(k in context_text for k in ["cctv", "camera", "surveillance", "nvr", "dvr", "biometric"]):
+            extracted_dict["category"] = "Surveillance"
+        elif any(k in context_text for k in ["laptop", "desktop", "workstation", "printer", "scanner", "monitor", "tablet", "pc"]):
+            extracted_dict["category"] = "End computing"
+        elif any(k in context_text for k in ["manpower", "staffing", "resource", "deployment of personnel", "outsourcing"]):
+            extracted_dict["category"] = "Manpower-augmentation"
+        elif any(k in context_text for k in ["server", "switch", "router", "storage", "rack", "ups", "network", "lan", "fiber", "access point", "wifi"]):
+            extracted_dict["category"] = "IT infra"
+        else:
+            extracted_dict["category"] = "IT infra" if "it " in full_context else "Non-IT infra"
+    elif has_microsoft and "microsoft" not in cat_key:
+        # Even if LLM guessed e.g. "IT Hardware" or something off for a Microsoft tender, tag Software / Microsoft
+        if any(k in context_text for k in ["microsoft", "m365", "office 365", "azure", "unified support"]):
+            extracted_dict["category"] = "Software / Microsoft"
+
+
+_KNOWN_OEMS = [
+    "Microsoft", "Sophos", "Cisco", "Fortinet", "Dell", "HP", "HPE",
+    "Aruba", "Ruckus", "Lenovo", "Check Point", "Palo Alto", "Juniper",
+    "AutoDesk", "RedHat", "VMware", "Oracle", "Adobe", "SAP",
+]
+
+
+def _infer_oem_name(text: str) -> Optional[str]:
+    if not text:
+        return None
+    low = text.lower()
+    for brand in _KNOWN_OEMS:
+        if brand.lower() in low:
+            return brand
+    if "m365" in low or "office 365" in low or "azure" in low:
+        return "Microsoft"
+    return None
+
+
+def _normalize_quantity(extracted_dict: Dict[str, Any], raw_text: str, is_lead: bool = False) -> None:
+    """Resolves total tender quantity from LLM output, GeM 'Total Quantity' header, and BOQ sums."""
+    # Check explicit 'Total Quantity' header common in GeM PDFs
+    doc_total_qty: Optional[float] = None
+    qty_patterns = [
+        r"(?:Total\s+Quantity|कुल\s*मात्रा(?:\s*/\s*Total\s+Quantity)?|Bid\s+Quantity|Total\s+Qty)\s*[:\-|\n\s]*([\d,]+(?:\.\d+)?)",
+    ]
+    for pat in qty_patterns:
+        m = re.search(pat, raw_text, re.IGNORECASE)
+        if m:
+            try:
+                val = float(m.group(1).replace(",", ""))
+                if val > 0:
+                    doc_total_qty = val
+                    break
+            except ValueError:
+                pass
+
+    # Sum quantities across products list
+    prods = extracted_dict.get("products") or []
+    prod_sum = 0.0
+    qty_key = "qty" if is_lead else "quantity"
+    for p in prods:
+        if isinstance(p, dict):
+            try:
+                q_val = float(str(p.get(qty_key) or 0).replace(",", ""))
+                if q_val > 0:
+                    prod_sum += q_val
+            except ValueError:
+                pass
+
+    llm_qty: Optional[float] = None
+    raw_q = extracted_dict.get("quantity")
+    if raw_q is not None and str(raw_q).strip() != "":
+        try:
+            q_val = float(str(raw_q).replace(",", ""))
+            if q_val > 0:
+                llm_qty = q_val
+        except ValueError:
+            pass
+
+    # Prefer explicit GeM Total Quantity when LLM missed it or defaulted to 1
+    if doc_total_qty and doc_total_qty > 1 and (llm_qty is None or llm_qty <= 1):
+        final_qty = doc_total_qty
+    elif llm_qty is not None and llm_qty > 1:
+        final_qty = llm_qty
+    elif prod_sum > 1:
+        final_qty = prod_sum
+    elif doc_total_qty:
+        final_qty = doc_total_qty
+    elif llm_qty is not None:
+        final_qty = llm_qty
+    elif prod_sum > 0:
+        final_qty = prod_sum
+    else:
+        final_qty = None
+
+    if final_qty is not None:
+        extracted_dict["quantity"] = int(final_qty) if float(final_qty).is_integer() else final_qty
+        # Also if there's a single product whose quantity defaulted to 1 while doc_total_qty > 1, sync it
+        if len(prods) == 1 and isinstance(prods[0], dict):
+            try:
+                cur_p_qty = float(str(prods[0].get(qty_key) or 1).replace(",", ""))
+            except ValueError:
+                cur_p_qty = 1.0
+            if cur_p_qty <= 1 and float(final_qty) > 1:
+                if is_lead:
+                    prods[0]["qty"] = str(int(final_qty) if float(final_qty).is_integer() else final_qty)
+                else:
+                    prods[0]["quantity"] = float(final_qty)
 
 def calculate_accuracy_score(extracted: Dict[str, Any], raw_text: str) -> Tuple[int, str, AccuracyBreakdown]:
     """
@@ -514,60 +908,46 @@ async def extract_tender_with_llm(
     raw_json_str = response.choices[0].message.content or "{}"
     extracted_dict = json.loads(raw_json_str)
 
-    # 1. Normalize end_date with time (YYYY-MM-DDTHH:mm) for HTML5 datetime-local compatibility
-    end_d = extracted_dict.get("end_date")
-    if end_d and isinstance(end_d, str):
-        end_clean = end_d.strip()
-        if re.match(r"^\d{4}-\d{2}-\d{2}$", end_clean):
-            # Check for submission time in text (e.g. "04:00 P.M.", "16:00", "15:00")
-            time_match = re.search(r"(\d{1,2})[:.](\d{2})\s*(p\.?m\.?|a\.?m\.?)", raw_text, re.IGNORECASE)
-            if time_match:
-                hr = int(time_match.group(1))
-                mn = time_match.group(2)
-                ampm = time_match.group(3).lower().replace(".", "")
-                if ampm == "pm" and hr < 12:
-                    hr += 12
-                elif ampm == "am" and hr == 12:
-                    hr = 0
-                extracted_dict["end_date"] = f"{end_clean}T{hr:02d}:{mn}"
-            else:
-                extracted_dict["end_date"] = f"{end_clean}T16:00"
+    # 1. Normalize end_date (YYYY-MM-DDTHH:MM) and start_date (YYYY-MM-DD)
+    normalized_end = _normalize_end_datetime(extracted_dict.get("end_date"), raw_text)
+    if normalized_end:
+        extracted_dict["end_date"] = normalized_end
+    normalized_start = _normalize_start_date(extracted_dict.get("start_date"), normalized_end, raw_text)
+    if normalized_start:
+        extracted_dict["start_date"] = normalized_start
 
-    # Normalize start_date (YYYY-MM-DD)
-    start_d = extracted_dict.get("start_date")
-    if start_d and isinstance(start_d, str):
-        extracted_dict["start_date"] = start_d.strip().split("T")[0]
-    elif not start_d and extracted_dict.get("end_date"):
-        date_matches = re.findall(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})", raw_text)
-        end_day_str = str(extracted_dict["end_date"]).split("T")[0]
-        found_start = False
-        if date_matches:
-            for d, m, y in date_matches:
-                iso_cand = f"{y}-{int(m):02d}-{int(d):02d}"
-                if iso_cand <= end_day_str:
-                    extracted_dict["start_date"] = iso_cand
-                    found_start = True
-                    break
-        if not found_start:
-            try:
-                end_dt = datetime.fromisoformat(end_day_str)
-                extracted_dict["start_date"] = (end_dt - timedelta(days=14)).strftime("%Y-%m-%d")
-            except Exception:
-                pass
+    # 2. Normalize Category / Scope Group, Scope Type, Bid Type & High Level Scope
+    _normalize_category_and_scope(extracted_dict, raw_text)
+    if re.search(r"bid\s+to\s+ra\s+enabled\s*[:\-\s]*yes\b", raw_text, re.IGNORECASE):
+        extracted_dict["bid_type"] = "BID_TO_RA"
+    elif str(extracted_dict.get("bid_type") or "").strip().upper() == "GEM":
+        extracted_dict["bid_type"] = "BID"
 
-    # 2. Derive estimated_value if not explicitly disclosed or if EMD was copied into estimate (GFR Rule 170: EMD = 2%)
+    if not extracted_dict.get("high_level_scope") and extracted_dict.get("title"):
+        loc = extracted_dict.get("location")
+        extracted_dict["high_level_scope"] = (
+            f"{extracted_dict['title']} ({loc})." if loc else f"{extracted_dict['title']}."
+        )
+
+    # 3. Derive estimated_value if not explicitly disclosed or if EMD was copied into estimate (GFR Rule 170: EMD = 2%)
     est_v = extracted_dict.get("estimated_value")
     emd_amt = extracted_dict.get("emd_amount")
     if (est_v is None or est_v <= 0 or (emd_amt and est_v <= emd_amt)) and (emd_amt and isinstance(emd_amt, (int, float)) and emd_amt > 0):
         extracted_dict["estimated_value"] = float(round(emd_amt * 50))
 
-    # 3. Clean product quantity to numeric
+    # 4. Clean product quantity to numeric, infer missing OEM, & resolve total tender quantity
     for prod in extracted_dict.get("products", []):
-        if isinstance(prod, dict) and "quantity" in prod:
-            try:
-                prod["quantity"] = float(prod["quantity"])
-            except Exception:
-                prod["quantity"] = 1.0
+        if isinstance(prod, dict):
+            if "quantity" in prod:
+                try:
+                    prod["quantity"] = float(str(prod["quantity"]).replace(",", ""))
+                except Exception:
+                    prod["quantity"] = 1.0
+            if not prod.get("oem_name"):
+                inferred = _infer_oem_name(f"{prod.get('name', '')} {prod.get('specifications', '')}")
+                if inferred:
+                    prod["oem_name"] = inferred
+    _normalize_quantity(extracted_dict, raw_text, is_lead=False)
 
     # 4. Synthesize remarks if empty
     if not extracted_dict.get("remarks"):
@@ -630,8 +1010,8 @@ CRITICAL INSTRUCTIONS:
    - "location": City, state, or consignee place (e.g. "Bhubaneswar, Odisha", "New Delhi").
 3. SCOPE & CATEGORY:
    - "high_level_scope": Comprehensive overview of what is needed.
-   - "scope_type": "Supply", "Implementation", "Support", "Turnkey", or "Mixed".
-   - "category": Broad scope domain e.g. "IT Hardware", "Software / SaaS", "Networking", "Consulting", "Services", "Civil Works".
+   - "scope_type": MUST be one of OneTrack's exact options: "Supply", "Implementation", "Supply + Implementation", "Support", or "N/A". (Map AMC / Technical Support / Unified Support / Managed Services / Renewal Support to "Support"; SITC to "Supply + Implementation". NEVER return "SERVICES" or "GOODS".)
+   - "category": OneTrack domain category: "End computing", "IT infra", "Non-IT infra", "Security", "Cloud", "Surveillance", "Software", "Manpower-augmentation", or vendor-specific software groups such as "Software / Microsoft" (for Microsoft licenses/M365/Azure/Unified Support), "Software / AutoDesk", "Software / RedHat". NEVER return generic "SERVICES" or "GOODS".
    - "lead_type": "GOV" for government/PSU/autonomous/educational, "PVT" for private.
 4. STATUS DETECTION:
    - "publish_status": If an active RFP / Tender notice / GeM bid number with submission deadline is present, set "PUBLISHED".
@@ -646,9 +1026,9 @@ CRITICAL INSTRUCTIONS:
      * "gem_bid_no": Bid / Notice / Reference number (e.g. "NC-000025-RIN4001-SPS-24-25" or "GEM/2026/B/...").
      * "portal_source": "GeM", "CPPP", "State Portal", or "Other".
      * "bid_type": "BID" or "BID_TO_RA".
-     * "quantity": Numeric quantity of items or main item count.
-     * "start_date": ISO YYYY-MM-DD.
-     * "end_date": ISO YYYY-MM-DDTHH:mm or YYYY-MM-DD.
+     * "quantity": Total tender quantity (e.g. GeM "Total Quantity" on page 1, or sum of BOQ item quantities).
+     * "start_date": ISO YYYY-MM-DD (Publication Date, Bid Start Date, Issue Date, or GeM Dated).
+     * "end_date": ISO YYYY-MM-DDTHH:MM in 24-hour clock preserving exact closing time (e.g. "22-12-2026 14:00:00" -> "2026-12-22T14:00"), or YYYY-MM-DD if time absent.
      * "emd_amount": In INR (numeric).
      * "bg_required": True if PBG/Security Deposit required.
      * "bg_rate": Percentage number (e.g. 10 or 5 or 3).
@@ -674,8 +1054,8 @@ JSON STRUCTURE TO RETURN:
   "location": string or null,
   "high_level_scope": string or null,
   "expected_date": string or null,        // YYYY-MM-DD
-  "scope_type": string,                   // "Supply", "Implementation", "Support", "Turnkey", or "Mixed"
-  "category": string or null,             // "IT Hardware", "Software / SaaS", "Networking", etc.
+  "scope_type": string,                   // "Supply", "Implementation", "Supply + Implementation", "Support", or "N/A"
+  "category": string or null,             // "Software / Microsoft", "Software", "Security", "Cloud", "IT infra", "End computing", "Surveillance", "Non-IT infra", "Manpower-augmentation"
   "estimated_value": number or null,      // In INR
   "client_name": string or null,
   "client_email": string or null,
@@ -856,67 +1236,33 @@ async def extract_lead_with_llm(
             extracted_dict = {}
 
     # Post-processing & Normalization
-    # 1. Format end_date as YYYY-MM-DDTHH:mm
-    if extracted_dict.get("end_date"):
-        end_str = str(extracted_dict["end_date"]).strip()
-        end_clean = end_str.split("T")[0]
-        if re.match(r"^\d{4}-\d{2}-\d{2}$", end_clean):
-            time_match = re.search(r"(\d{1,2}):(\d{2})\s*(am|pm|a\.m\.|p\.m\.)?", raw_text, re.IGNORECASE)
-            if time_match:
-                hr = int(time_match.group(1))
-                mn = time_match.group(2)
-                ampm = (time_match.group(3) or "").lower().replace(".", "")
-                if ampm == "pm" and hr < 12:
-                    hr += 12
-                elif ampm == "am" and hr == 12:
-                    hr = 0
-                extracted_dict["end_date"] = f"{end_clean}T{hr:02d}:{mn}"
-            else:
-                extracted_dict["end_date"] = f"{end_clean}T16:00"
+    # 1. Normalize end_date (YYYY-MM-DDTHH:MM) and start_date (YYYY-MM-DD)
+    normalized_end = _normalize_end_datetime(extracted_dict.get("end_date"), raw_text)
+    if normalized_end:
+        extracted_dict["end_date"] = normalized_end
+    normalized_start = _normalize_start_date(extracted_dict.get("start_date"), normalized_end, raw_text)
+    if normalized_start:
+        extracted_dict["start_date"] = normalized_start
 
-    # Normalize start_date (YYYY-MM-DD)
-    start_d = extracted_dict.get("start_date")
-    if start_d and isinstance(start_d, str):
-        extracted_dict["start_date"] = start_d.strip().split("T")[0]
-    elif not start_d and extracted_dict.get("end_date"):
-        date_matches = re.findall(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})", raw_text)
-        end_day_str = str(extracted_dict["end_date"]).split("T")[0]
-        found_start = False
-        if date_matches:
-            for d, m, y in date_matches:
-                iso_cand = f"{y}-{int(m):02d}-{int(d):02d}"
-                if iso_cand <= end_day_str:
-                    extracted_dict["start_date"] = iso_cand
-                    found_start = True
-                    break
-        if not found_start:
-            try:
-                end_dt = datetime.fromisoformat(end_day_str)
-                extracted_dict["start_date"] = (end_dt - timedelta(days=14)).strftime("%Y-%m-%d")
-            except Exception:
-                pass
+    # 2. Normalize Category / Scope Group & Scope Type to OneTrack options
+    _normalize_category_and_scope(extracted_dict, raw_text)
 
-    # 2. Derive estimated_value if not explicitly disclosed or if EMD was copied into estimate (GFR Rule 170: EMD = 2%)
+    # 3. Derive estimated_value if not explicitly disclosed or if EMD was copied into estimate (GFR Rule 170: EMD = 2%)
     est_v = extracted_dict.get("estimated_value")
     emd_amt = extracted_dict.get("emd_amount")
     if (est_v is None or est_v <= 0 or (emd_amt and est_v <= emd_amt)) and (emd_amt and isinstance(emd_amt, (int, float)) and emd_amt > 0):
         extracted_dict["estimated_value"] = float(round(emd_amt * 50))
 
-    # 3. Normalize products
+    # 4. Normalize products
     lead_products = []
     for prod in extracted_dict.get("products", []):
         if isinstance(prod, dict):
             p_name = prod.get("product") or prod.get("name") or "Unknown Product"
             p_desc = prod.get("description") or prod.get("specifications") or ""
             raw_q = prod.get("qty") or prod.get("quantity") or "1"
-            p_oem = prod.get("oem") or prod.get("oem_name") or ""
-            if not p_oem:
-                for brand in ["Sophos", "Cisco", "Fortinet", "Dell", "HP", "Aruba", "Ruckus", "Lenovo", "Microsoft", "Check Point", "Palo Alto", "Juniper"]:
-                    if brand.lower() in p_name.lower():
-                        p_oem = brand
-                        break
+            p_oem = prod.get("oem") or prod.get("oem_name") or _infer_oem_name(f"{p_name} {p_desc}") or ""
             try:
-                q_num = float(raw_q)
+                q_num = float(str(raw_q).replace(",", ""))
                 clean_q = str(int(q_num) if q_num.is_integer() else q_num)
             except Exception:
                 clean_q = "1"
@@ -928,12 +1274,8 @@ async def extract_lead_with_llm(
             })
     extracted_dict["products"] = lead_products
 
-    # 4. Quantity mapping
-    if extracted_dict.get("quantity") is None and lead_products:
-        try:
-            extracted_dict["quantity"] = float(lead_products[0]["qty"])
-        except Exception:
-            extracted_dict["quantity"] = 1.0
+    # 5. Resolve total tender quantity from GeM header, LLM output, or BOQ sum
+    _normalize_quantity(extracted_dict, raw_text, is_lead=True)
 
     # 5. Synthesize high_level_scope if empty
     if not extracted_dict.get("high_level_scope"):

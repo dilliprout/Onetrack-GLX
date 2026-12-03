@@ -72,8 +72,9 @@ class TenderExtractedData(BaseModel):
     portal_source: Optional[str] = Field(default="GeM", description="Source portal (GeM, CPWD, CPP, Railway, etc.)")
     tender_link: Optional[str] = Field(None, description="Official portal link if found")
     bid_type: Optional[str] = Field(default="GEM", description="Type of bid: GEM, OPEN, LIMITED, EOI, etc.")
-    category: Optional[str] = Field(default="SERVICES", description="SERVICES, GOODS, WORKS, or CONSULTING")
-    scope_type: Optional[str] = Field(default="SUPPLY", description="SUPPLY, SERVICES, TURNKEY, or AMC")
+    category: Optional[str] = Field(default=None, description="OneTrack Category / Scope Group (e.g. Software / Microsoft, Software, Security, Cloud, IT infra, End computing, Surveillance, Non-IT infra, Manpower-augmentation)")
+    scope_type: Optional[str] = Field(default=None, description="OneTrack Scope Type: Supply, Implementation, Supply + Implementation, Support, or N/A")
+    quantity: Optional[float] = Field(None, description="Total tender quantity (e.g. GeM Total Quantity or sum of BOQ quantities)")
     estimated_value: Optional[float] = Field(None, description="Estimated Tender Value in INR (Numeric)")
     emd_amount: Optional[float] = Field(None, description="Earnest Money Deposit in INR (Numeric)")
     emd_percentage: Optional[float] = Field(None, description="EMD percentage if formula based (e.g. 1.0 or 2.0)")
@@ -90,7 +91,7 @@ class TenderExtractedData(BaseModel):
     bg_rate: Optional[float] = Field(None, description="PBG percentage (e.g. 3 or 5 or 10)")
     bg_duration_months: Optional[int] = Field(None, description="PBG validity in months")
     start_date: Optional[str] = Field(None, description="Start Date in ISO-8601 YYYY-MM-DD")
-    end_date: Optional[str] = Field(None, description="End / Submission Deadline in ISO-8601 YYYY-MM-DD")
+    end_date: Optional[str] = Field(None, description="End / Submission Deadline in ISO-8601 YYYY-MM-DDTHH:MM")
     high_level_scope: Optional[str] = Field(None, description="Comprehensive summary of project scope")
     emd_bank_name: Optional[str] = Field(None, description="Bank name for EMD / DD")
     emd_beneficiary: Optional[str] = Field(None, description="Beneficiary in favor of whom EMD is payable")
@@ -105,11 +106,11 @@ class TenderExtractedData(BaseModel):
 
     @field_validator("category", mode="before")
     def default_category(cls, v):
-        return v or "SERVICES"
+        return v.strip() if isinstance(v, str) and v.strip() else None
 
     @field_validator("scope_type", mode="before")
     def default_scope(cls, v):
-        return v or "SUPPLY"
+        return v.strip() if isinstance(v, str) and v.strip() else None
 
     @field_validator("portal_source", mode="before")
     def default_portal(cls, v):

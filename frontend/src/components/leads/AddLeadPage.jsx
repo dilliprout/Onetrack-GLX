@@ -28,6 +28,9 @@ import {
   SCOPE_TYPES,
   STANDARD_CATEGORY_OPTIONS,
   inputCls,
+  normalizeExtractedDate,
+  normalizeExtractedDateTime,
+  resolveExtractedQuantity,
 } from "../../lib/tenderSpec";
 import { emptyDocs, toUploadItems, uploadAll, validateDocs, formatBytes } from "../../lib/leadDocs";
 import { PUBLISHED_BLANK, blankProducts, buildPublishedDetails, validatePublished } from "../../lib/leadPublish";
@@ -216,43 +219,34 @@ export function AddLeadPage() {
         if (data.bid_type) next.bid_type = data.bid_type === "GEM" ? "BID" : data.bid_type;
 
         // Format start_date for HTML5 date input (YYYY-MM-DD)
-        if (data.start_date) {
-          next.start_date = String(data.start_date).trim().split("T")[0];
-        } else if (data.end_date) {
-          try {
-            const endPart = String(data.end_date).trim().split("T")[0];
-            const endD = new Date(endPart);
-            if (!isNaN(endD.getTime())) {
-              endD.setDate(endD.getDate() - 14);
-              next.start_date = endD.toISOString().slice(0, 10);
+        const cleanStart = normalizeExtractedDate(data.start_date);
+        if (cleanStart) {
+          next.start_date = cleanStart;
+        } else {
+          const endPart = normalizeExtractedDate(data.end_date);
+          if (endPart) {
+            try {
+              const endD = new Date(endPart);
+              if (!isNaN(endD.getTime())) {
+                endD.setDate(endD.getDate() - 14);
+                next.start_date = endD.toISOString().slice(0, 10);
+              }
+            } catch {
+              // fallback
             }
-          } catch {
-            // fallback
           }
         }
 
         // Format end_date for HTML5 datetime-local input (YYYY-MM-DDTHH:mm)
-        if (data.end_date) {
-          const strEnd = String(data.end_date).trim();
-          let formattedEnd = strEnd;
-          if (strEnd.includes("T")) {
-            const parts = strEnd.split("T");
-            const timePart = parts[1] ? parts[1].slice(0, 5) : "16:00";
-            formattedEnd = `${parts[0]}T${timePart}`;
-          } else if (/^\d{4}-\d{2}-\d{2}$/.test(strEnd)) {
-            formattedEnd = `${strEnd}T16:00`;
-          }
+        const formattedEnd = normalizeExtractedDateTime(data.end_date);
+        if (formattedEnd) {
           next.end_date = formattedEnd;
         }
 
         // Quantity
-        if (data.quantity !== undefined && data.quantity !== null && String(data.quantity).trim() !== "") {
-          next.quantity = String(data.quantity);
-        } else if (data.products && Array.isArray(data.products) && data.products.length > 0) {
-          const firstQty = Number(data.products[0].qty || data.products[0].quantity);
-          if (!isNaN(firstQty) && firstQty > 0) {
-            next.quantity = String(firstQty);
-          }
+        const resolvedQty = resolveExtractedQuantity(data);
+        if (resolvedQty) {
+          next.quantity = resolvedQty;
         }
 
         // EMD

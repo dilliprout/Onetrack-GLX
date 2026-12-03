@@ -36,3 +36,14 @@ export function actsAs(user, ...legacy) {
     (r) => legacy.includes(r) || (!VIEW_ONLY.has(r) && (ACTS_AS[r] ?? []).some((l) => legacy.includes(l)))
   )
 }
+
+/** Users strictly assigned the Reporting Manager role (or legacy Manager). */
+export function isReportingManagerUser(user) {
+  return (user?.roles ?? []).some((r) => r === "REPORTING_MANAGER" || r === "MANAGER")
+}
+
+/** Users assignable as Bid Owner (excludes view-only roles unless holding another active role). */
+export function isBidOwnerCandidate(user) {
+  const held = user?.roles ?? []
+  return held.some((r) => !VIEW_ONLY.has(r))
+}

@@ -26,8 +26,9 @@ type TenderExtractedData struct {
 	PortalSource           string              `json:"portal_source"`
 	TenderLink             *string             `json:"tender_link"`
 	BidType                string              `json:"bid_type"`
-	Category               string              `json:"category"`
-	ScopeType              string              `json:"scope_type"`
+	Category               *string             `json:"category"`
+	ScopeType              *string             `json:"scope_type"`
+	Quantity               *float64            `json:"quantity"`
 	EstimatedValue         *float64            `json:"estimated_value"`
 	EmdAmount              *float64            `json:"emd_amount"`
 	EmdPercentage          *float64            `json:"emd_percentage"`

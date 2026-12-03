@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -60,11 +60,15 @@ import {
   inputCls,
   isHttpUrl,
   validateEmd,
+  normalizeExtractedDate,
+  normalizeExtractedDateTime,
+  resolveExtractedQuantity,
+  toIsoOrUndefined,
 } from "../../lib/tenderSpec";
 import { createBid, extractTenderDocument, SUPPORT_TYPES } from "../../services/bids";
 import { tokenStorage } from "../../services/auth";
 import { useBidStore } from "../../store/useBidStore";
-import { actsAs } from "../../lib/roles";
+import { actsAs, isReportingManagerUser, isBidOwnerCandidate } from "../../lib/roles";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 
 const BIDDER_SUGGESTIONS = [
@@ -124,7 +128,7 @@ export function AddTenderPage() {
     start_date: "",
     end_date: "",
     target_month_date: "",
-    bid_owner_id: currentUser?.id ?? "",
+    bid_owner_id: "",
     reporting_manager_id: "",
     account_manager_id: "",
     presales_id: "",
@@ -245,32 +249,22 @@ export function AddTenderPage() {
       }
 
       // Format start_date for HTML5 date input (YYYY-MM-DD)
-      if (data.start_date) {
-        const cleanStart = String(data.start_date).trim().split("T")[0];
+      const cleanStart = normalizeExtractedDate(data.start_date);
+      if (cleanStart) {
         u.start_date = cleanStart;
         if (!u.opening_date) u.opening_date = cleanStart;
       }
       // Format end_date for HTML5 datetime-local input (YYYY-MM-DDTHH:mm)
-      if (data.end_date) {
-        const strEnd = String(data.end_date).trim();
-        let formattedEnd = strEnd;
-        if (strEnd.includes("T")) {
-          const parts = strEnd.split("T");
-          const timePart = parts[1] ? parts[1].slice(0, 5) : "16:00";
-          formattedEnd = `${parts[0]}T${timePart}`;
-        } else if (/^\d{4}-\d{2}-\d{2}$/.test(strEnd)) {
-          formattedEnd = `${strEnd}T16:00`;
-        }
+      const formattedEnd = normalizeExtractedDateTime(data.end_date);
+      if (formattedEnd) {
         u.end_date = formattedEnd;
         if (!u.closing_date) u.closing_date = formattedEnd;
       }
 
-      // Quantity mapping: bind primary product quantity to overall tender quantity
-      if (data.products && Array.isArray(data.products) && data.products.length > 0) {
-        const firstQty = Number(data.products[0].quantity);
-        if (!isNaN(firstQty) && firstQty > 0) {
-          u.quantity = String(firstQty);
-        }
+      // Quantity mapping: prefer top-level extracted total quantity, else sum product quantities
+      const resolvedQty = resolveExtractedQuantity(data);
+      if (resolvedQty) {
+        u.quantity = resolvedQty;
       }
 
       if (data.oem_required !== undefined) {
@@ -289,32 +283,8 @@ export function AddTenderPage() {
         u.remarks = parts.join(" ");
       }
 
-      // Auto-assign Team in Section 2 if unassigned
-      if (!u.bid_owner_id && currentUser?.id) {
-        u.bid_owner_id = currentUser.id;
-      }
-      if (!u.reporting_manager_id) {
-        const candidateManager =
-          users.find((usr) => usr.id === currentUser?.reporting_manager_id) ||
-          users.find(
-            (usr) =>
-              usr.id !== (u.bid_owner_id || currentUser?.id) &&
-              (actsAs(usr, "MANAGER") ||
-                actsAs(usr, "ADMIN") ||
-                actsAs(usr, "SUPER_ADMIN") ||
-                actsAs(usr, "REVIEWER")),
-          ) ||
-          users.find((usr) => usr.id !== (u.bid_owner_id || currentUser?.id));
-        if (candidateManager) {
-          u.reporting_manager_id = candidateManager.id;
-        }
-      }
-      if (!u.account_manager_id && accountManagers.length > 0) {
-        u.account_manager_id = accountManagers[0].id;
-      }
-      if (!u.presales_id && presalesUsers.length > 0) {
-        u.presales_id = presalesUsers[0].id;
-      }
+      // Keep team assignments (Bid Owner, Reporting Manager, Account Manager, Pre-Sales)
+      // blank so the user explicitly chooses them from the dropdowns.
 
       return u;
     });
@@ -387,10 +357,23 @@ export function AddTenderPage() {
     }));
   };
 
-  // Account Manager is required (approving authority); Pre-Sales is optional —
-  // both filtered to users holding that role as primary or secondary.
-  const accountManagers = users.filter((u) => actsAs(u, "ACCOUNT_MANAGER"));
-  const presalesUsers = users.filter((u) => actsAs(u, "PRE_SALES"));
+  // Role-filtered dropdown lists for Section 2 Team Assignment.
+  const bidOwners = useMemo(
+    () => users.filter((u) => u.id === currentUser?.id || isBidOwnerCandidate(u)),
+    [users, currentUser?.id],
+  );
+  const reportingManagers = useMemo(
+    () => users.filter((u) => isReportingManagerUser(u)),
+    [users],
+  );
+  const accountManagers = useMemo(
+    () => users.filter((u) => actsAs(u, "ACCOUNT_MANAGER")),
+    [users],
+  );
+  const presalesUsers = useMemo(
+    () => users.filter((u) => actsAs(u, "PRE_SALES")),
+    [users],
+  );
 
   // Load users and system configurations
   useEffect(() => {
@@ -480,46 +463,6 @@ export function AddTenderPage() {
 
   const requireAmPresales = systemConfigs?.stage2_require_am_presales !== false;
 
-  // Pre-fill default team assignments when users or current user load
-  useEffect(() => {
-    if (currentUser?.id || users.length > 0) {
-      setForm((f) => {
-        let changed = false;
-        const u = { ...f };
-        if (!u.bid_owner_id && currentUser?.id) {
-          u.bid_owner_id = currentUser.id;
-          changed = true;
-        }
-        if (!u.reporting_manager_id && users.length > 0) {
-          const candidateManager =
-            users.find((usr) => usr.id === currentUser?.reporting_manager_id) ||
-            users.find(
-              (usr) =>
-                usr.id !== (u.bid_owner_id || currentUser?.id) &&
-                (actsAs(usr, "MANAGER") ||
-                  actsAs(usr, "ADMIN") ||
-                  actsAs(usr, "SUPER_ADMIN") ||
-                  actsAs(usr, "REVIEWER")),
-            ) ||
-            users.find((usr) => usr.id !== (u.bid_owner_id || currentUser?.id));
-          if (candidateManager) {
-            u.reporting_manager_id = candidateManager.id;
-            changed = true;
-          }
-        }
-        if (!u.account_manager_id && accountManagers.length > 0) {
-          u.account_manager_id = accountManagers[0].id;
-          changed = true;
-        }
-        if (!u.presales_id && presalesUsers.length > 0) {
-          u.presales_id = presalesUsers[0].id;
-          changed = true;
-        }
-        return changed ? u : f;
-      });
-    }
-  }, [currentUser, users, accountManagers, presalesUsers]);
-
   function set(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
     setErrors((e) => ({ ...e, [field]: undefined }));
@@ -542,8 +485,8 @@ export function AddTenderPage() {
       else e.main_doc = checkTenderDoc(docFile) || undefined;
       if (!e.main_doc) delete e.main_doc;
     } else if (currentStep === 2) {
-      if (!form.bid_owner_id && !currentUser?.id)
-        e.bid_owner_id = "Bid owner is required";
+      if (!form.bid_owner_id)
+        e.bid_owner_id = "Please select a Bid Owner";
       // Account Manager is optional even when Stage 2 config is enabled
     }
     return e;
@@ -585,9 +528,18 @@ export function AddTenderPage() {
       return;
     }
 
+    const ownerErr = validateStep(2).bid_owner_id;
+    if (ownerErr) {
+      setErrors((er) => ({ ...er, bid_owner_id: ownerErr }));
+      setDirection(step > 2 ? -1 : 1);
+      setStep(2);
+      toast.error(ownerErr);
+      return;
+    }
+
     setLoading(true);
     try {
-      const activeOwnerId = form.bid_owner_id || currentUser?.id || "";
+      const activeOwnerId = form.bid_owner_id;
       const cleanProducts = products
         .filter((p) => p.product.trim() || p.description.trim())
         .map(({ id, ...rest }) => rest);
@@ -620,21 +572,11 @@ export function AddTenderPage() {
                 color: alertNoteColor,
               })
             : undefined,
-        start_date: form.start_date
-          ? new Date(form.start_date).toISOString()
-          : undefined,
-        end_date: form.end_date
-          ? new Date(form.end_date).toISOString()
-          : undefined,
-        opening_date: form.start_date
-          ? new Date(form.start_date).toISOString()
-          : undefined,
-        closing_date: form.end_date
-          ? new Date(form.end_date).toISOString()
-          : undefined,
-        target_month_date: form.target_month_date
-          ? new Date(form.target_month_date).toISOString()
-          : undefined,
+        start_date: toIsoOrUndefined(form.start_date),
+        end_date: toIsoOrUndefined(form.end_date),
+        opening_date: toIsoOrUndefined(form.start_date),
+        closing_date: toIsoOrUndefined(form.end_date),
+        target_month_date: toIsoOrUndefined(form.target_month_date),
         bidder_checklists: bidderChecklists.map(
           (item) => `[Bidder] ${item.replace(/^\[(Bidder|OEM)\]\s*/i, "")}`,
         ),
@@ -1244,22 +1186,22 @@ export function AddTenderPage() {
                       label="Bid Owner"
                       error={errors.bid_owner_id}
                       required
-                      tooltip="Defaults to the logged in user."
+                      tooltip="Select the bid owner responsible for this tender."
                     >
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
+                            id="add-tender-bid-owner-btn"
                             variant="outline"
                             size="sm"
                             className={`w-full h-9 text-xs font-normal justify-between bg-background text-foreground hover:bg-muted/50 gap-1.5 ${errors.bid_owner_id ? "border-destructive" : "border-input"}`}
                           >
                             <span>
                               {form.bid_owner_id
-                                ? (users.find((u) => u.id === form.bid_owner_id)
-                                    ?.full_name ??
-                                  currentUser?.full_name ??
-                                  "Select Owner...")
-                                : (currentUser?.full_name ?? "Select Owner...")}
+                                ? (bidOwners.find(
+                                    (u) => u.id === form.bid_owner_id,
+                                  )?.full_name ?? "None (Unassigned)")
+                                : "None (Unassigned)"}
                             </span>
                             <ChevronDown className="size-3 text-muted-foreground ml-auto" />
                           </Button>
@@ -1267,12 +1209,23 @@ export function AddTenderPage() {
                         <DropdownMenuContent className="max-h-60 overflow-y-auto w-[320px]">
                           <DropdownMenuLabel>Select Owner</DropdownMenuLabel>
                           <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() => set("bid_owner_id", "")}
+                          >
+                            <span className="text-muted-foreground italic">
+                              None (Unassigned)
+                            </span>
+                          </DropdownMenuItem>
                           {usersLoading ? (
                             <DropdownMenuItem disabled>
                               Loading users…
                             </DropdownMenuItem>
+                          ) : bidOwners.length === 0 ? (
+                            <DropdownMenuItem disabled>
+                              No eligible Bid Owners found
+                            </DropdownMenuItem>
                           ) : (
-                            users.map((u) => (
+                            bidOwners.map((u) => (
                               <DropdownMenuItem
                                 key={u.id}
                                 onSelect={() => set("bid_owner_id", u.id)}
@@ -1293,16 +1246,17 @@ export function AddTenderPage() {
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
+                            id="add-tender-reporting-manager-btn"
                             variant="outline"
                             size="sm"
                             className="w-full h-9 text-xs font-normal justify-between bg-background text-foreground hover:bg-muted/50 gap-1.5 border-input"
                           >
                             <span>
                               {form.reporting_manager_id
-                                ? (users.find(
+                                ? (reportingManagers.find(
                                     (u) => u.id === form.reporting_manager_id,
-                                  )?.full_name ?? "Select Manager...")
-                                : "Select Reporting Manager..."}
+                                  )?.full_name ?? "None (Unassigned)")
+                                : "None (Unassigned)"}
                             </span>
                             <ChevronDown className="size-3 text-muted-foreground ml-auto" />
                           </Button>
@@ -1312,12 +1266,23 @@ export function AddTenderPage() {
                             Select Reporting Manager
                           </DropdownMenuLabel>
                           <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() => set("reporting_manager_id", "")}
+                          >
+                            <span className="text-muted-foreground italic">
+                              None (Unassigned)
+                            </span>
+                          </DropdownMenuItem>
                           {usersLoading ? (
                             <DropdownMenuItem disabled>
                               Loading users…
                             </DropdownMenuItem>
+                          ) : reportingManagers.length === 0 ? (
+                            <DropdownMenuItem disabled>
+                              No users hold the Reporting Manager role yet
+                            </DropdownMenuItem>
                           ) : (
-                            users.map((u) => (
+                            reportingManagers.map((u) => (
                               <DropdownMenuItem
                                 key={u.id}
                                 onSelect={() =>
@@ -1342,6 +1307,7 @@ export function AddTenderPage() {
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
+                            id="add-tender-account-manager-btn"
                             variant="outline"
                             size="sm"
                             className={`w-full h-9 text-xs font-normal justify-between bg-background text-foreground hover:bg-muted/50 gap-1.5 ${errors.account_manager_id ? "border-destructive" : "border-input"}`}
@@ -1350,7 +1316,7 @@ export function AddTenderPage() {
                               {form.account_manager_id
                                 ? (accountManagers.find(
                                     (u) => u.id === form.account_manager_id,
-                                  )?.full_name ?? "Select Account Manager...")
+                                  )?.full_name ?? "None (Unassigned)")
                                 : "None (Unassigned)"}
                             </span>
                             <ChevronDown className="size-3 text-muted-foreground ml-auto" />
@@ -1398,6 +1364,7 @@ export function AddTenderPage() {
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
+                            id="add-tender-presales-btn"
                             variant="outline"
                             size="sm"
                             className="w-full h-9 text-xs font-normal justify-between bg-background text-foreground hover:bg-muted/50 gap-1.5 border-input"
@@ -1406,8 +1373,8 @@ export function AddTenderPage() {
                               {form.presales_id
                                 ? (presalesUsers.find(
                                     (u) => u.id === form.presales_id,
-                                  )?.full_name ?? "Select Pre-Sales...")
-                                : "None selected"}
+                                  )?.full_name ?? "None (Unassigned)")
+                                : "None (Unassigned)"}
                             </span>
                             <ChevronDown className="size-3 text-muted-foreground ml-auto" />
                           </Button>
@@ -1420,9 +1387,15 @@ export function AddTenderPage() {
                           <DropdownMenuItem
                             onSelect={() => set("presales_id", "")}
                           >
-                            None
+                            <span className="text-muted-foreground italic">
+                              None (Unassigned)
+                            </span>
                           </DropdownMenuItem>
-                          {presalesUsers.length === 0 ? (
+                          {usersLoading ? (
+                            <DropdownMenuItem disabled>
+                              Loading users…
+                            </DropdownMenuItem>
+                          ) : presalesUsers.length === 0 ? (
                             <DropdownMenuItem disabled>
                               No users hold the Pre-Sales role yet
                             </DropdownMenuItem>
@@ -1855,7 +1828,6 @@ export function AddTenderPage() {
         fileName={extractionResult?.meta?.filename}
         notes={[
           !(Number(extractionResult?.data?.estimated_value) > 0) && Number(extractionResult?.data?.emd_amount) > 0 && "Estimated value (taken as 50 × the EMD)",
-          "Team members in Section 2",
         ].filter(Boolean)}
       />
     </div>
