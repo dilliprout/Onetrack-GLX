@@ -10,9 +10,20 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 
-// Picks one user from the whole organisation, with a filter box so a long
-// directory stays usable. allowNone adds an explicit "None" choice.
-export function UserSelect({ id, users, loading, value, onChange, placeholder, allowNone = false, invalid = false }) {
+// Picks one user from the given list, with a filter box so a long
+// directory stays usable. allowNone adds an explicit "None (Unassigned)" choice.
+export function UserSelect({
+  id,
+  users,
+  loading,
+  value,
+  onChange,
+  placeholder,
+  allowNone = false,
+  noneLabel = "None (Unassigned)",
+  emptyMessage = "No eligible users found",
+  invalid = false,
+}) {
   const [query, setQuery] = useState("");
   const selected = users.find((u) => u.id === value);
   const q = query.trim().toLowerCase();
@@ -31,7 +42,7 @@ export function UserSelect({ id, users, loading, value, onChange, placeholder, a
           className={`h-9 w-full justify-between gap-1.5 bg-background text-sm font-normal text-foreground hover:bg-muted/50 ${invalid ? "border-destructive" : "border-input"}`}
         >
           <span className={`truncate ${selected ? "" : "text-muted-foreground"}`}>
-            {selected?.full_name ?? placeholder}
+            {selected?.full_name ?? placeholder ?? noneLabel}
           </span>
           <ChevronDown className="ml-auto size-3.5 text-muted-foreground" />
         </Button>
@@ -53,14 +64,16 @@ export function UserSelect({ id, users, loading, value, onChange, placeholder, a
         <div className="max-h-64 overflow-y-auto p-1">
           {allowNone && (
             <>
-              <DropdownMenuItem onSelect={() => onChange("")}>None</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onChange("")}>
+                <span className="text-muted-foreground italic">{noneLabel}</span>
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
           )}
           {loading ? (
             <DropdownMenuItem disabled>Loading people…</DropdownMenuItem>
           ) : shown.length === 0 ? (
-            <DropdownMenuItem disabled>No one matches "{query}"</DropdownMenuItem>
+            <DropdownMenuItem disabled>{q ? `No one matches "${query}"` : emptyMessage}</DropdownMenuItem>
           ) : (
             shown.map((u) => (
               <DropdownMenuItem key={u.id} onSelect={() => onChange(u.id)} className="gap-2">

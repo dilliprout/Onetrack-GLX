@@ -40,7 +40,7 @@ import { createLead, getLead, updateLead, extractLeadDocument } from "../../serv
 import { tokenStorage } from "../../services/auth";
 import { useBidStore } from "../../store/useBidStore";
 import { UnsavedChangesDialog } from "../tenders/UnsavedChangesDialog";
-import { actsAs } from "../../lib/roles";
+import { isReportingManagerUser } from "../../lib/roles";
 
 const STATUS_OPTIONS = [
   {
@@ -138,8 +138,9 @@ export function AddLeadPage() {
   const currentUser = tokenStorage.getUser();
   const { users, usersLoading, loadUsers, setUnsavedFormDirty } = useBidStore();
   const orgUsers = users.filter((u) => u.is_active !== false);
+  const reportingManagers = orgUsers.filter((u) => isReportingManagerUser(u));
 
-  const [form, setForm] = useState(() => blankForm(currentUser?.id));
+  const [form, setForm] = useState(() => blankForm(""));
   const [products, setProducts] = useState(blankProducts());
   const [emdOnlineOn, setEmdOnlineOn] = useState(false);
   const [emdDdOn, setEmdDdOn] = useState(false);
@@ -183,7 +184,6 @@ export function AddLeadPage() {
       if (!(Number(data.estimated_value) > 0) && Number(data.emd_amount) > 0) notes.push("Estimated value (taken as 50 × the EMD)");
       if (!data.start_date && data.end_date) notes.push("Start date (14 days before closing)");
       if (data.bg_required && !(data.bg_rate && data.bg_duration_months)) notes.push("Bank guarantee terms (10% for 12 months where missing)");
-      if (!form.reporting_manager_id) notes.push("Reporting Manager");
 
       // Populate Lead Details & Published Tender Details from extraction
       setForm((prev) => {
@@ -299,26 +299,8 @@ export function AddLeadPage() {
           next.bg_duration_months = "";
         }
 
-        // Ownership auto-assignment if empty
-        if (!next.lead_owner_id && currentUser?.id) {
-          next.lead_owner_id = currentUser.id;
-        } else if (!next.lead_owner_id && orgUsers.length > 0) {
-          next.lead_owner_id = orgUsers[0].id;
-        }
-        if (!next.reporting_manager_id) {
-          const candidateManager =
-            orgUsers.find((u) => u.id === currentUser?.reporting_manager_id) ||
-            orgUsers.find(
-              (u) =>
-                u.id !== (next.lead_owner_id || currentUser?.id) &&
-                (actsAs(u, "MANAGER") || actsAs(u, "ADMIN") || actsAs(u, "SUPER_ADMIN"))
-            ) ||
-            orgUsers.find(
-              (u) =>
-                actsAs(u, "MANAGER") || actsAs(u, "ADMIN") || actsAs(u, "SUPER_ADMIN")
-            );
-          if (candidateManager) next.reporting_manager_id = candidateManager.id;
-        }
+        // Leave Lead Owner and Reporting Manager unassigned after extraction so
+        // users manually choose them from the dropdowns.
 
         return next;
       });
@@ -394,6 +376,7 @@ export function AddLeadPage() {
       form.category?.trim() ||
       form.estimated_value ||
       form.lead_type !== "GOV" ||
+      form.lead_owner_id ||
       form.reporting_manager_id ||
       form.title?.trim() ||
       form.gem_bid_no?.trim() ||
@@ -486,7 +469,7 @@ export function AddLeadPage() {
     if (!current || current === next) return set("publish_status", next);
     const draft = otherDraft.current;
     otherDraft.current = { form, products, emdOnlineOn, emdDdOn };
-    setForm(draft?.form ?? { ...blankForm(currentUser?.id), publish_status: next });
+    setForm(draft?.form ?? { ...blankForm(""), publish_status: next });
     setProducts(draft?.products ?? blankProducts());
     setEmdOnlineOn(draft?.emdOnlineOn ?? false);
     setEmdDdOn(draft?.emdDdOn ?? false);
@@ -762,11 +745,11 @@ export function AddLeadPage() {
 
       <Panel icon={Users} title="Ownership">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Lead Owner" required error={errors.lead_owner_id} tooltip="Defaults to you. Anyone in the organisation can own a lead.">
-            <UserSelect id="lead-owner" users={orgUsers} loading={usersLoading} value={form.lead_owner_id} onChange={(v) => set("lead_owner_id", v)} placeholder="Select lead owner" invalid={!!errors.lead_owner_id} />
+          <Field label="Lead Owner" required error={errors.lead_owner_id} tooltip="Select the lead owner from the dropdown. Anyone in the organisation can own a lead.">
+            <UserSelect id="lead-owner" users={orgUsers} loading={usersLoading} value={form.lead_owner_id} onChange={(v) => set("lead_owner_id", v)} placeholder="None (Unassigned)" allowNone invalid={!!errors.lead_owner_id} />
           </Field>
           <Field label="Reporting Manager">
-            <UserSelect id="lead-manager" users={orgUsers} loading={usersLoading} value={form.reporting_manager_id} onChange={(v) => set("reporting_manager_id", v)} placeholder="Select reporting manager" allowNone />
+            <UserSelect id="lead-manager" users={reportingManagers} loading={usersLoading} value={form.reporting_manager_id} onChange={(v) => set("reporting_manager_id", v)} placeholder="None (Unassigned)" allowNone emptyMessage="No users hold the Reporting Manager role yet" />
           </Field>
         </div>
       </Panel>
