@@ -62,3 +62,17 @@ test('does not mutate its inputs and is idempotent', () => {
   assert.equal(JSON.stringify([bid, payload]), before)
   assert.deepEqual(overlayPendingPayload(once, payload), once)
 })
+
+test('keeps support_partner_names in sync when pending payload updates support fields', () => {
+  const supportBid = { ...bid, support_type: 'IN_SUPPORT', support_partner_name: 'Old Org', support_partner_names: ['Old Org'] }
+  const multi = overlayPendingPayload(supportBid, {
+    support_type: 'IN_SUPPORT',
+    support_partner_names: ['Org A', 'Org B'],
+    support_partner_name: 'Org A, Org B',
+  })
+  assert.deepEqual(multi.support_partner_names, ['Org A', 'Org B'])
+
+  const reset = overlayPendingPayload(supportBid, { support_type: 'GLOBX' })
+  assert.deepEqual(reset.support_partner_names, [])
+  assert.equal(reset.support_partner_name, '')
+})

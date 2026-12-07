@@ -37,5 +37,16 @@ export function overlayPendingPayload(bid, payload) {
   for (const [obj, idKey] of PEOPLE) {
     if (idKey in payload) delete merged[obj]
   }
+
+  // Legacy pending edits may only carry support_partner_name / support_type
+  // without support_partner_names; keep the array view in sync so the edit
+  // review dialog never displays stale partner rows from the live bid.
+  if (payload.support_type === 'GLOBX' && !('support_partner_names' in payload)) {
+    merged.support_partner_names = []
+    merged.support_partner_name = ''
+  } else if ('support_partner_name' in payload && !('support_partner_names' in payload)) {
+    const name = String(payload.support_partner_name ?? '').trim()
+    merged.support_partner_names = name ? [name] : []
+  }
   return merged
 }

@@ -88,6 +88,7 @@ import {
   getMyPendingApprovals,
 } from "../../services/bids";
 import { dateGroupLabel } from "../../lib/dateGroups";
+import { formatSupportPartners } from "../../lib/supportPartners";
 import { ImportedPill } from "./ImportedPill";
 import { InProgressPill } from "./InProgressPill";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -233,7 +234,12 @@ async function exportTendersToExcel(params, keep) {
     platform: (b) => b.portal_source,
     quantity: (b) => b.quantity,
     scope_type: (b) => b.scope_type,
-    support_type: (b) => b.support_type === "IN_SUPPORT" ? `In-Support (${b.support_partner_name || "Partner"})` : b.support_type === "OUT_SUPPORT" ? `Out-Support (${b.support_partner_name || "Partner"})` : "GLOBX",
+    support_type: (b) => {
+      const partners = formatSupportPartners(b, "Partner");
+      if (b.support_type === "IN_SUPPORT") return `In-Support (${partners})`;
+      if (b.support_type === "OUT_SUPPORT") return `Out-Support (${partners})`;
+      return "GLOBX";
+    },
     no_emd: (b) => (b.emd_not_applicable ? "Yes" : "No"),
     emd_exemption: (b) => formatEmdExemption(b),
     bg_rate: (b) => b.bg_rate,
@@ -1765,11 +1771,11 @@ export function TendersPage({ initialScope = "all", todoMode = false }) {
                             }`}>
                               <span className={`size-1.5 rounded-full shrink-0 ${bid.support_type === "IN_SUPPORT" ? "bg-indigo-500" : "bg-purple-500"}`} />
                               <span className="shrink-0">{bid.support_type === "IN_SUPPORT" ? "📥 In-Support" : "📤 Out-Support"}</span>
-                              {bid.support_partner_name && (
+                              {formatSupportPartners(bid) && (
                                 <>
                                   <span className="opacity-40 font-normal shrink-0">•</span>
-                                  <span className="font-semibold truncate max-w-[190px]" title={bid.support_partner_name}>
-                                    {bid.support_partner_name}
+                                  <span className="font-semibold truncate max-w-[190px]" title={formatSupportPartners(bid)}>
+                                    {formatSupportPartners(bid)}
                                   </span>
       
                                 </>
@@ -1845,8 +1851,8 @@ export function TendersPage({ initialScope = "all", todoMode = false }) {
   
                               <span className={`font-semibold truncate max-w-[150px] ${
                                 bid.support_type === "IN_SUPPORT" ? "text-indigo-600 dark:text-indigo-400 font-bold" : "text-purple-600 dark:text-purple-400 font-bold"
-                              }`} title={bid.support_partner_name}>
-                                {bid.support_partner_name || "Partner"}
+                              }`} title={formatSupportPartners(bid, "Partner")}>
+                                {formatSupportPartners(bid, "Partner")}
                               </span>
   
                             </div>
@@ -2236,16 +2242,22 @@ export function TendersPage({ initialScope = "all", todoMode = false }) {
                      {bid.derived_status === "ACTIVE" && <InProgressPill compact />}
                    </span>
                  )}
-                  {bid.support_type === "IN_SUPPORT" && (
-                    <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-200/80 text-indigo-900 border border-indigo-300 dark:bg-indigo-900/80 dark:text-indigo-200 dark:border-indigo-700 whitespace-nowrap shadow-xs" title={`In-Support from: ${bid.support_partner_name || "Partner"}`}>
-                      📥 In-Support{bid.support_partner_name ? `: ${bid.support_partner_name}` : ""}
-                    </span>
-                  )}
-                  {bid.support_type === "OUT_SUPPORT" && (
-                    <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-200/80 text-purple-900 border border-purple-300 dark:bg-purple-900/80 dark:text-purple-200 dark:border-purple-700 whitespace-nowrap shadow-xs" title={`Out-Support to: ${bid.support_partner_name || "Partner"}`}>
-                      📤 Out-Support{bid.support_partner_name ? `: ${bid.support_partner_name}` : ""}
-                    </span>
-                  )}
+                  {bid.support_type === "IN_SUPPORT" && (() => {
+                    const partners = formatSupportPartners(bid);
+                    return (
+                      <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-200/80 text-indigo-900 border border-indigo-300 dark:bg-indigo-900/80 dark:text-indigo-200 dark:border-indigo-700 whitespace-nowrap shadow-xs max-w-[180px] truncate" title={`In-Support from: ${partners || "Partner"}`}>
+                        📥 In-Support{partners ? `: ${partners}` : ""}
+                      </span>
+                    );
+                  })()}
+                  {bid.support_type === "OUT_SUPPORT" && (() => {
+                    const partners = formatSupportPartners(bid);
+                    return (
+                      <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-200/80 text-purple-900 border border-purple-300 dark:bg-purple-900/80 dark:text-purple-200 dark:border-purple-700 whitespace-nowrap shadow-xs max-w-[180px] truncate" title={`Out-Support to: ${partners || "Partner"}`}>
+                        📤 Out-Support{partners ? `: ${partners}` : ""}
+                      </span>
+                    );
+                  })()}
                   <div className="min-w-0 flex-1 truncate" title={bid.organization_name || undefined}>
                                                       {!isReadOnly ? (
                                                         <input
@@ -2340,23 +2352,32 @@ export function TendersPage({ initialScope = "all", todoMode = false }) {
                                                       )}
                                                     </td>
                           ),
-                          support_type: (
+                          support_type: (() => {
+                        const partners = formatSupportPartners(bid);
+                        return (
                         <td key="support_type" className="p-3 border-r border-border">
                           {bid.support_type === "IN_SUPPORT" ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-300 dark:bg-indigo-950/80 dark:text-indigo-300 whitespace-nowrap">
-                              📥 In-Support
-                            </span>
+                            <div className="flex flex-col gap-0.5">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-300 dark:bg-indigo-950/80 dark:text-indigo-300 whitespace-nowrap w-fit">
+                                📥 In-Support
+                              </span>
+                              {partners && <span className="text-[11px] text-muted-foreground truncate max-w-[180px]" title={partners}>{partners}</span>}
+                            </div>
 
                           ) : bid.support_type === "OUT_SUPPORT" ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300 dark:bg-purple-950/80 dark:text-purple-300 whitespace-nowrap">
-                              📤 Out-Support
-                            </span>
+                            <div className="flex flex-col gap-0.5">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300 dark:bg-purple-950/80 dark:text-purple-300 whitespace-nowrap w-fit">
+                                📤 Out-Support
+                              </span>
+                              {partners && <span className="text-[11px] text-muted-foreground truncate max-w-[180px]" title={partners}>{partners}</span>}
+                            </div>
 
                           ) : (
                             <span className="text-muted-foreground text-xs font-medium">GLOBX</span>
                           )}
                         </td>
-                          ),
+                        );
+                          })(),
                           scope_type: (
                         <td key="scope_type" className="p-3 border-r border-border">
                                                       {!isReadOnly ? (

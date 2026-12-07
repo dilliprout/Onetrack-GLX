@@ -1,3 +1,5 @@
+import { formatSupportPartners } from './supportPartners.js'
+
 /**
  * Column sorting utilities for Tender Sheet views (TendersPage, MasterSheetPage, Quick To-Dos).
  * Supports text (A-Z / Z-A), dates (closest/earliest vs farthest/latest), and numbers (low-high vs high-low).
@@ -111,8 +113,10 @@ export function getSortValue(bid, key) {
     case 'scope_type':
       return bid.scope_type ? bid.scope_type.trim().toLowerCase() : null
 
-    case 'support_type':
-      return bid.support_type ? (bid.support_type + (bid.support_partner_name ? ` ${bid.support_partner_name}` : '')).toLowerCase() : 'globx'
+    case 'support_type': {
+      const partners = formatSupportPartners(bid)
+      return bid.support_type ? (bid.support_type + (partners ? ` ${partners}` : '')).toLowerCase() : 'globx'
+    }
 
     case 'no_emd':
       return bid.emd_not_applicable != null ? (bid.emd_not_applicable ? 1 : 0) : null

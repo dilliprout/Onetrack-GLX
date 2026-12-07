@@ -63,6 +63,8 @@ import { RejectReasonDialog } from "./RejectReasonDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { StageModificationWarningDialog } from "./StageModificationWarningDialog";
 import { EndDateHistoryModal } from "./EndDateHistoryModal";
+import { SupportPartnersField } from "./tenderFormParts";
+import { cleanSupportPartners, getSupportPartners, buildSupportPayload } from "../../lib/supportPartners";
 import {
   BID_TYPES,
   SCOPE_TYPES,
@@ -180,6 +182,7 @@ const FIELD_DIFF_LABELS = {
   end_date: "End Date",
   support_type: "Bid Support Type",
   support_partner_name: "Supporting Partner Organization",
+  support_partner_names: "Supporting Partner Organizations",
 };
 function fieldDiffLabel(field) {
   return FIELD_DIFF_LABELS[field] || field.replace(/_/g, " ");
@@ -248,7 +251,7 @@ export function EditTenderDialog({
     category: "",
     scope_type: "Supply",
     support_type: "GLOBX",
-    support_partner_name: "",
+    support_partner_names: [""],
     quantity: "",
     estimated_value: "",
     emd_amount: "",
@@ -392,7 +395,10 @@ export function EditTenderDialog({
             category: b.category || "",
             scope_type: b.scope_type || "Supply",
             support_type: b.support_type || "GLOBX",
-            support_partner_name: b.support_partner_name || "",
+            support_partner_names: (() => {
+              const p = getSupportPartners(b);
+              return p.length > 0 ? p : [""];
+            })(),
             quantity:
               b.quantity !== undefined && b.quantity !== null
                 ? String(b.quantity)
@@ -478,7 +484,10 @@ export function EditTenderDialog({
         category: bid.category || "",
         scope_type: bid.scope_type || "Supply",
         support_type: bid.support_type || "GLOBX",
-        support_partner_name: bid.support_partner_name || "",
+        support_partner_names: (() => {
+          const p = getSupportPartners(bid);
+          return p.length > 0 ? p : [""];
+        })(),
         quantity:
           bid.quantity !== undefined && bid.quantity !== null
             ? String(bid.quantity)
@@ -639,8 +648,11 @@ export function EditTenderDialog({
   function validate() {
     const e = {};
     if (!form.title.trim()) e.title = "Tender title is required";
-    if ((form.support_type === "IN_SUPPORT" || form.support_type === "OUT_SUPPORT") && !form.support_partner_name?.trim())
-      e.support_partner_name = "Supporting partner organization name is required";
+    if (
+      (form.support_type === "IN_SUPPORT" || form.support_type === "OUT_SUPPORT") &&
+      cleanSupportPartners(form.support_partner_names).length === 0
+    )
+      e.support_partner_names = "At least one supporting partner organization name is required";
     if (!form.bid_owner_id) e.bid_owner_id = "Bid owner is required";
     if (form.tender_link.trim() && !isHttpUrl(form.tender_link.trim()))
       e.tender_link = TENDER_LINK_ERROR;
@@ -701,11 +713,16 @@ export function EditTenderDialog({
         .filter((p) => p.product.trim() || p.description.trim())
         .map(({ id, ...rest }) => rest);
 
+      const supportPayload = buildSupportPayload(
+        form.support_type,
+        form.support_partner_names,
+      );
       const payload = {
         ...form,
         tender_link: form.tender_link.trim(),
-        support_type: form.support_type || "GLOBX",
-        support_partner_name: (form.support_type === "IN_SUPPORT" || form.support_type === "OUT_SUPPORT") && form.support_partner_name?.trim() ? form.support_partner_name.trim() : null,
+        support_type: supportPayload.support_type,
+        support_partner_names: supportPayload.support_partner_names,
+        support_partner_name: supportPayload.support_partner_name,
         quantity: form.quantity ? Number(form.quantity) : null,
         estimated_value: form.estimated_value
           ? Number(form.estimated_value)
@@ -1031,7 +1048,17 @@ export function EditTenderDialog({
                                 {SUPPORT_TYPES.map((st) => (
                                   <DropdownMenuItem
                                     key={st.value}
-                                    onSelect={() => set("support_type", st.value)}
+                                    onSelect={() => {
+                                      set("support_type", st.value);
+                                      if (st.value === "GLOBX") {
+                                        set("support_partner_names", [""]);
+                                      } else if (
+                                        !Array.isArray(form.support_partner_names) ||
+                                        form.support_partner_names.length === 0
+                                      ) {
+                                        set("support_partner_names", [""]);
+                                      }
+                                    }}
                                     className="flex flex-col items-start gap-0.5 cursor-pointer"
                                   >
                                     <div className="font-medium text-xs">{st.label}</div>
@@ -1041,20 +1068,13 @@ export function EditTenderDialog({
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </Field>
-                          {(form.support_type === "IN_SUPPORT" || form.support_type === "OUT_SUPPORT") && (
-                            <Field
-                              label={form.support_type === "IN_SUPPORT" ? "Taking Support From (Partner Org) *" : "Providing Support To (Partner Org) *"}
-                              error={errors.support_partner_name}
-                            >
-                              <FieldMemoryInput
-                                fieldKey="support_partner_name"
-                                value={form.support_partner_name}
-                                onChange={(v) => set("support_partner_name", v)}
-                                placeholder="Enter supporting partner organization name"
-                                className={inputCls(errors.support_partner_name)}
-                              />
-                            </Field>
-                          )}
+                          <SupportPartnersField
+                            supportType={form.support_type}
+                            partners={form.support_partner_names}
+                            onChange={(next) => set("support_partner_names", next)}
+                            error={errors.support_partner_names}
+                            compact
+                          />
                           <Field label="Scope Type">
                             <FieldMemoryInput
                               fieldKey="scope_type"

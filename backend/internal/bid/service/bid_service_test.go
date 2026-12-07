@@ -22,6 +22,7 @@ import (
 type fakeBidRepo struct {
 	bid *domain.BidWorkspace
 
+	lastCreate     *domain.CreateBidParams
 	lastUpdate     *domain.UpdateBidRequest
 	addedMembers   []memberCall
 	removedMembers []string
@@ -60,7 +61,8 @@ type memberCall struct {
 }
 
 func (f *fakeBidRepo) Create(ctx context.Context, params *domain.CreateBidParams) (string, error) {
-	return "", nil
+	f.lastCreate = params
+	return "new-bid-1", nil
 }
 func (f *fakeBidRepo) GetByID(ctx context.Context, id string) (*domain.BidWorkspace, error) {
 	return f.bid, nil
@@ -757,24 +759,31 @@ func TestFieldSuggestionEntries(t *testing.T) {
 		nil,
 		nil,
 		&products,
+		[]string{" Partner One ", "partner one", "Partner Two"},
 	)
 
 	want := map[string][]string{
-		"title":             {"Firewall Procurement"},
-		"organization_name": {"Bharat Electronics Ltd"},
-		"portal_source":     {"GeM"},
-		"category":          {"Cloud"},
-		"emd_bank_name":     {"SBI"},
-		"oem":               {"Fortinet"},
-		"product":           {"Firewall"},
+		"title":                {"Firewall Procurement"},
+		"organization_name":    {"Bharat Electronics Ltd"},
+		"portal_source":        {"GeM"},
+		"category":             {"Cloud"},
+		"emd_bank_name":        {"SBI"},
+		"oem":                  {"Fortinet"},
+		"product":              {"Firewall"},
+		"support_partner_name": {"Partner One", "Partner Two"},
 	}
 	if len(entries) != len(want) {
 		t.Fatalf("fieldSuggestionEntries() = %+v, want %+v", entries, want)
 	}
 	for key, vals := range want {
 		got, ok := entries[key]
-		if !ok || len(got) != len(vals) || got[0] != vals[0] {
+		if !ok || len(got) != len(vals) {
 			t.Fatalf("fieldSuggestionEntries()[%q] = %v, want %v", key, got, vals)
+		}
+		for i := range vals {
+			if got[i] != vals[i] {
+				t.Fatalf("fieldSuggestionEntries()[%q][%d] = %q, want %q", key, i, got[i], vals[i])
+			}
 		}
 	}
 	if _, present := entries["department_name"]; present {
@@ -1889,5 +1898,102 @@ func TestUpdateBid_MultipleClosingDateChangesStack(t *testing.T) {
 		t.Errorf("expected ClosingDateChangeCount to be nil when date not modified, got %v", repo.lastUpdate.ClosingDateChangeCount)
 	}
 }
+
+func TestSupportPartnerNames(t *testing.T) {
+	t.Run("CreateBid normalizes multiple partners and rejects missing partners for IN_SUPPORT", func(t *testing.T) {
+		repo := &fakeBidRepo{bid: &domain.BidWorkspace{ID: "new-bid-1", BidOwnerID: "owner-1"}}
+		svc := NewBidService(repo, &fakeAlertSvc{}, &fakeSystemLog{})
+
+		_, err := svc.CreateBid(context.Background(), &domain.CreateBidRequest{
+			Title:               "Support Bid",
+			BidOwnerID:          "owner-1",
+			SupportType:         strPtr("IN_SUPPORT"),
+			SupportPartnerNames: []string{"  "},
+		}, "owner-1")
+		if !errors.Is(err, domain.ErrValidation) {
+			t.Fatalf("expected ErrValidation for empty partners on IN_SUPPORT, got %v", err)
+		}
+
+		_, err = svc.CreateBid(context.Background(), &domain.CreateBidRequest{
+			Title:               "Multi Support Bid",
+			BidOwnerID:          "owner-1",
+			SupportType:         strPtr("IN_SUPPORT"),
+			SupportPartnerNames: []string{" Acme Corp ", "acme corp", "Beta Systems Pvt Ltd", ""},
+		}, "owner-1")
+		if err != nil {
+			t.Fatalf("CreateBid failed: %v", err)
+		}
+		if repo.lastCreate == nil {
+			t.Fatalf("expected repo.Create to be called")
+		}
+		if len(repo.lastCreate.SupportPartnerNames) != 2 || repo.lastCreate.SupportPartnerNames[0] != "Acme Corp" || repo.lastCreate.SupportPartnerNames[1] != "Beta Systems Pvt Ltd" {
+			t.Fatalf("unexpected SupportPartnerNames: %v", repo.lastCreate.SupportPartnerNames)
+		}
+		if repo.lastCreate.SupportPartnerName == nil || *repo.lastCreate.SupportPartnerName != "Acme Corp, Beta Systems Pvt Ltd" {
+			t.Fatalf("unexpected joined SupportPartnerName: %v", repo.lastCreate.SupportPartnerName)
+		}
+		if got := repo.lastFieldSuggestions["support_partner_name"]; len(got) != 2 {
+			t.Fatalf("expected 2 field suggestions for support_partner_name, got %v", got)
+		}
+	})
+
+	t.Run("UpdateBid updates multiple partners, resets on GLOBX, and merges pending edits", func(t *testing.T) {
+		bid := &domain.BidWorkspace{
+			ID:               "bid-supp",
+			Title:            "Support Tender",
+			WorkflowStage:    domain.StageDiscovered,
+			CreationMode:     domain.CreationModeManual,
+			BidOwnerID:       "owner-1",
+			EMDNotApplicable: true,
+			StageCompletions: []byte(`{}`),
+		}
+		repo := &fakeBidRepo{bid: bid}
+		svc := NewBidService(repo, &fakeAlertSvc{}, &fakeSystemLog{})
+
+		err := svc.UpdateBid(context.Background(), "bid-supp", &domain.UpdateBidRequest{
+			SupportType:         strPtr("IN_SUPPORT"),
+			SupportPartnerNames: []string{"Partner A", "Partner B"},
+		}, "actor-1", []string{"ADMIN"})
+		if err != nil {
+			t.Fatalf("UpdateBid failed: %v", err)
+		}
+		if len(repo.lastUpdate.SupportPartnerNames) != 2 || *repo.lastUpdate.SupportPartnerName != "Partner A, Partner B" {
+			t.Fatalf("unexpected update support fields: names=%v, joined=%v", repo.lastUpdate.SupportPartnerNames, repo.lastUpdate.SupportPartnerName)
+		}
+
+		// Switching to GLOBX clears both partner slice and joined string
+		err = svc.UpdateBid(context.Background(), "bid-supp", &domain.UpdateBidRequest{
+			SupportType: strPtr("GLOBX"),
+		}, "actor-1", []string{"ADMIN"})
+		if err != nil {
+			t.Fatalf("UpdateBid GLOBX reset failed: %v", err)
+		}
+		if repo.lastUpdate.SupportPartnerNames == nil || len(repo.lastUpdate.SupportPartnerNames) != 0 {
+			t.Fatalf("expected empty non-nil SupportPartnerNames on GLOBX reset, got %v", repo.lastUpdate.SupportPartnerNames)
+		}
+		if repo.lastUpdate.SupportPartnerName == nil || *repo.lastUpdate.SupportPartnerName != "" {
+			t.Fatalf("expected empty SupportPartnerName on GLOBX reset, got %v", repo.lastUpdate.SupportPartnerName)
+		}
+
+		// Empty partners on IN_SUPPORT fails validation
+		err = svc.UpdateBid(context.Background(), "bid-supp", &domain.UpdateBidRequest{
+			SupportType:         strPtr("IN_SUPPORT"),
+			SupportPartnerNames: []string{},
+		}, "actor-1", []string{"ADMIN"})
+		if !errors.Is(err, domain.ErrValidation) {
+			t.Fatalf("expected ErrValidation when clearing partners on IN_SUPPORT, got %v", err)
+		}
+
+		// mergePendingEditRequests preserves SupportPartnerNames
+		merged := mergePendingEditRequests(
+			&domain.UpdateBidRequest{SupportType: strPtr("IN_SUPPORT"), SupportPartnerNames: []string{"Org 1"}},
+			&domain.UpdateBidRequest{SupportPartnerNames: []string{"Org 1", "Org 2"}},
+		)
+		if len(merged.SupportPartnerNames) != 2 || merged.SupportPartnerNames[1] != "Org 2" {
+			t.Fatalf("mergePendingEditRequests lost SupportPartnerNames: %v", merged.SupportPartnerNames)
+		}
+	})
+}
+
 
 

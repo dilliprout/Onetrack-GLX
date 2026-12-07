@@ -276,6 +276,7 @@ type BidWorkspace struct {
 	ScopeType                 *string    `json:"scope_type,omitempty"`
 	SupportType               *string    `json:"support_type,omitempty"`
 	SupportPartnerName        *string    `json:"support_partner_name,omitempty"`
+	SupportPartnerNames       []string   `json:"support_partner_names,omitempty"`
 	BGRate                    *float64   `json:"bg_rate,omitempty"`
 	ActivityType              *string    `json:"activity_type,omitempty"`
 	TargetMonthDate           *time.Time `json:"target_month_date,omitempty"`
@@ -553,6 +554,7 @@ type CreateBidRequest struct {
 	ScopeType                 *string  `json:"scope_type,omitempty"`
 	SupportType               *string  `json:"support_type,omitempty"`
 	SupportPartnerName        *string  `json:"support_partner_name,omitempty"`
+	SupportPartnerNames       []string `json:"support_partner_names,omitempty"`
 	BGRate                    *float64 `json:"bg_rate,omitempty"`
 	ActivityType              *string  `json:"activity_type,omitempty"`
 	TargetMonthDate           *string  `json:"target_month_date,omitempty"`
@@ -622,11 +624,12 @@ type UpdateBidRequest struct {
 	WorkflowStage             *string `json:"workflow_stage,omitempty"`
 	BidStatus                 *string `json:"bid_status,omitempty"`
 	BidOutcome                *string `json:"bid_outcome,omitempty"`
-	Team                      *string `json:"team,omitempty"`
-	ScopeType                 *string `json:"scope_type,omitempty"`
-	SupportType               *string `json:"support_type,omitempty"`
-	SupportPartnerName        *string `json:"support_partner_name,omitempty"`
-	ActivityType              *string `json:"activity_type,omitempty"`
+	Team                      *string  `json:"team,omitempty"`
+	ScopeType                 *string  `json:"scope_type,omitempty"`
+	SupportType               *string  `json:"support_type,omitempty"`
+	SupportPartnerName        *string  `json:"support_partner_name,omitempty"`
+	SupportPartnerNames       []string `json:"support_partner_names,omitempty"`
+	ActivityType              *string  `json:"activity_type,omitempty"`
 	ExcelBidStatus            *string `json:"excel_bid_status,omitempty"`
 	SubmissionStatus          *string `json:"submission_status,omitempty"`
 	FinancialEvaluationStatus *string `json:"financial_evaluation_status,omitempty"`
@@ -829,6 +832,7 @@ type BidResponse struct {
 	ScopeType                 *string            `json:"scope_type,omitempty"`
 	SupportType               *string            `json:"support_type,omitempty"`
 	SupportPartnerName        *string            `json:"support_partner_name,omitempty"`
+	SupportPartnerNames       []string           `json:"support_partner_names,omitempty"`
 	ActivityType              *string            `json:"activity_type,omitempty"`
 	TargetMonthDate           *time.Time         `json:"target_month_date,omitempty"`
 	IsImported                bool               `json:"is_imported"`
@@ -919,6 +923,7 @@ type BidListItem struct {
 	ScopeType                 *string      `json:"scope_type,omitempty"`
 	SupportType               *string      `json:"support_type,omitempty"`
 	SupportPartnerName        *string      `json:"support_partner_name,omitempty"`
+	SupportPartnerNames       []string     `json:"support_partner_names,omitempty"`
 	BGRate                    *float64     `json:"bg_rate,omitempty"`
 	ActivityType              *string      `json:"activity_type,omitempty"`
 	TargetMonthDate           *time.Time   `json:"target_month_date,omitempty"`
@@ -1044,6 +1049,7 @@ type CreateBidParams struct {
 	ScopeType                 *string
 	SupportType               *string
 	SupportPartnerName        *string
+	SupportPartnerNames       []string
 	ActivityType              *string
 	TargetMonthDate           *time.Time
 	ExcelBidStatus            *string
