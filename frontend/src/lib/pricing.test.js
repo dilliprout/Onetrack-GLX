@@ -12,7 +12,7 @@ test('pricing table columns match the requested 10-column order and headers', ()
       'Qty',
       'Purchase Price Basic',
       'Margin %',
-      'GLOBX Unit Price',
+      'Globx Unit Price Excl GST',
       'GLOBX Total Price',
       'GST on Globx Unit Price',
       'GLOBX Unit Price with GST',

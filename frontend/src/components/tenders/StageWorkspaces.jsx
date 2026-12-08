@@ -3540,7 +3540,7 @@ export function Stage4Workspace({ bid, onRefresh }) {
                 </h4>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Calculation Sequence: <strong>Purchase Price Basic → Margin % → GLOBX Unit Price → GLOBX Total Price → GST on Globx Unit Price → GLOBX Unit Price with GST → GLOBX Total Price with GST</strong>
+                Calculation Sequence: <strong>Purchase Price Basic → Margin % → Globx Unit Price Excl GST → GLOBX Total Price → GST on Globx Unit Price → GLOBX Unit Price with GST → GLOBX Total Price with GST</strong>
               </p>
             </div>
 

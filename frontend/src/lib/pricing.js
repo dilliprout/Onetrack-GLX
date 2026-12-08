@@ -3,7 +3,7 @@ import { buybackLines, buybackTotal, buybackSummary } from './buyback.js'
 // Exact 10-column pricing table specification for Stage 4 (Pricing Request)
 // and its approval/reminder email HTML, matching the requested layout:
 // S.No. | Description | Qty | Purchase Price Basic | Margin % |
-// GLOBX Unit Price | GLOBX Total Price | GST on Globx Unit Price |
+// Globx Unit Price Excl GST | GLOBX Total Price | GST on Globx Unit Price |
 // GLOBX Unit Price with GST | GLOBX Total Price with GST
 export const PRICING_TABLE_COLUMNS = [
   { key: 'sNo', label: 'S.No.', align: 'center', tone: 'neutral' },
@@ -11,7 +11,7 @@ export const PRICING_TABLE_COLUMNS = [
   { key: 'qty', label: 'Qty', align: 'center', tone: 'neutral' },
   { key: 'basicPrice', label: 'Purchase Price Basic', align: 'right', tone: 'neutral' },
   { key: 'itemMargin', label: 'Margin %', align: 'center', tone: 'neutral' },
-  { key: 'unitPriceExclGst', label: 'GLOBX Unit Price', align: 'right', tone: 'blue' },
+  { key: 'unitPriceExclGst', label: 'Globx Unit Price Excl GST', align: 'right', tone: 'blue' },
   { key: 'totalSellingExclGst', label: 'GLOBX Total Price', align: 'right', tone: 'blue' },
   { key: 'unitGst', label: 'GST on Globx Unit Price', align: 'right', tone: 'neutral' },
   { key: 'globxUnit', label: 'GLOBX Unit Price with GST', align: 'right', tone: 'peach', bold: true },
@@ -27,7 +27,7 @@ export function fmtPricingMoney(v) {
 // Shared L1-quote-plus-GST calculation, used by Stage 4 (Pricing Request),
 // Stage 8 (Bid Submission fallback), and TenderPrintSheet.
 // Sequence: Purchase Price Basic -> Margin % (applied to Basic) ->
-// GLOBX Unit Price -> GLOBX Total Price -> GST on Globx Unit Price ->
+// Globx Unit Price Excl GST -> GLOBX Total Price -> GST on Globx Unit Price ->
 // GLOBX Unit Price with GST -> GLOBX Total Price with GST.
 export function computeL1PricingSummary(pricingData, fallbackMarginPct = 2.45) {
   const marginPct = pricingData?.marginPct ?? fallbackMarginPct
