@@ -35,6 +35,8 @@ import { RaiseShortfallDialog, ShortfallPanel, ShortfallHistory } from './DocSho
 import { TechEvalPanel, OpenTechEvalDialog } from './TechEvalPanel'
 import { addRound, awaitingReeval, lastRound, openRound, patchRound, shortfallRounds } from '../../lib/docShortfall'
 import { buybackLines, buybackTotal, buybackSummary, buybackDraft, newBuybackLine, validateBuybackDraft } from '../../lib/buyback'
+import { PRICING_TABLE_COLUMNS, fmtPricingMoney, computeL1PricingSummary } from '../../lib/pricing'
+export { computeL1PricingSummary }
 import { ChecklistTab } from './ChecklistTab'
 import { ChecklistReview } from './ChecklistReview'
 import { PricingSuggestionHint } from './PricingSuggestionHint'
@@ -2310,86 +2312,6 @@ export function Stage3Workspace({ bid, onRefresh }) {
   )
 }
 
-// Shared L1-quote-plus-GST calculation, used by both Stage 4 (Pricing Request,
-// where it's the live working calculation) and Stage 8 (Bid Submission, where
-// it's a fallback for pricing sheets that were never sent through approval).
-// Calculation sequence: Base Purchase Price -> Margin % (applied to Base) ->
-// GlobX Unit Price Excl GST -> GST -> GlobX Unit Price w/GST -> GlobX Total.
-export function computeL1PricingSummary(pricingData, fallbackMarginPct = 2.45) {
-  const marginPct = pricingData?.marginPct ?? fallbackMarginPct
-  const allQuotes = pricingData?.quotes || []
-  const l1Quote = allQuotes.length > 0 ? allQuotes.reduce((best, q) => {
-    const qItems = Array.isArray(q?.items) ? q.items : []
-    const bestItems = Array.isArray(best?.items) ? best.items : []
-    const tot = qItems.reduce((s, i) => s + (Number(i?.basicPrice) || 0) * (Number(i?.qty) || 1), 0)
-    const bTot = bestItems.reduce((s, i) => s + (Number(i?.basicPrice) || 0) * (Number(i?.qty) || 1), 0)
-    return tot < bTot ? q : best
-  }, allQuotes[0]) : null
-
-  if (!l1Quote || !Array.isArray(l1Quote.items) || l1Quote.items.length === 0) {
-    return { l1Quote, l1Calculations: null }
-  }
-
-  let grandBaseCost = 0
-  let grandSellingExclGst = 0
-  let grandGstAmount = 0
-  let grandGlobxTotal = 0
-  let grandTotalProfit = 0
-
-  const items = l1Quote.items.map((it, idx) => {
-    const qty = Number(it.qty) || 1
-    const basicPrice = Number(it.basicPrice) || 0
-    const itemMargin = it.marginPct != null && it.marginPct !== '' ? Number(it.marginPct) : marginPct
-    const itemGstRate = it.gstPct != null && it.gstPct !== '' ? Number(it.gstPct) : 18
-
-    const profitPerUnit = basicPrice * (itemMargin / 100)
-    const unitPriceExclGst = basicPrice + profitPerUnit
-    const unitGst = unitPriceExclGst * (itemGstRate / 100)
-    const globxUnit = unitPriceExclGst + unitGst
-
-    const totalBase = basicPrice * qty
-    const totalSellingExclGst = unitPriceExclGst * qty
-    const totalGst = unitGst * qty
-    const globxTotal = globxUnit * qty
-    const profitTotal = profitPerUnit * qty
-
-    grandBaseCost += totalBase
-    grandSellingExclGst += totalSellingExclGst
-    grandGstAmount += totalGst
-    grandGlobxTotal += globxTotal
-    grandTotalProfit += profitTotal
-
-    return {
-      sNo: idx + 1, desc: it.desc, oem: it.oem || '', qty, basicPrice, itemMargin,
-      profitPerUnit, unitPriceExclGst, itemGstRate, unitGst, globxUnit,
-      totalBase, totalSellingExclGst, totalGst, globxTotal, profitTotal,
-    }
-  })
-
-  const effectiveMarginPct = grandBaseCost > 0 ? (grandTotalProfit / grandBaseCost) * 100 : marginPct
-
-  // Buyback (old equipment the customer hands back against this order) is a
-  // deduction from the final offered value only — per-item prices, margins and
-  // profit above stay as quoted. grandGlobxTotal is the NET figure because it
-  // is what every downstream consumer (approval snapshot, Bid Submission's
-  // quoted price, print sheet) treats as the final bid value.
-  const bbLines = buybackLines(pricingData?.buyback)
-  const buybackValue = buybackTotal(bbLines)
-
-  return {
-    l1Quote,
-    l1Calculations: {
-      items, grandBaseCost, grandSellingExclGst, grandGstAmount,
-      grandTotalBeforeBuyback: grandGlobxTotal,
-      buybackValue,
-      buybackLines: bbLines,
-      buybackItem: buybackSummary(bbLines),
-      grandGlobxTotal: grandGlobxTotal - buybackValue,
-      grandTotalProfit, effectiveMarginPct,
-    },
-  }
-}
-
 // Pricing sheet text is injected into alert/email HTML, so user-typed text
 // (the buyback description) must be escaped before it goes in.
 function escHtml(s) {
@@ -2699,56 +2621,60 @@ export function Stage4Workspace({ bid, onRefresh }) {
 
     const rowsHtml = calc.items.map((row) => `
         <tr style="border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 8px 10px; text-align: center; font-weight: bold; color: #64748b; font-family: monospace;">${row.sNo}</td>
-          <td style="padding: 8px 10px; font-weight: 600; color: #1e293b;">${row.desc}</td>
-          <td style="padding: 8px 10px; text-align: center; color: #334155; font-weight: 500;">${row.qty}</td>
-          <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #475569;">${fmtMoneyFull(row.basicPrice)}</td>
-          <td style="padding: 8px 10px; text-align: center; color: #4338ca; font-weight: 700;">${row.itemMargin.toFixed(2)}%</td>
-          <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #334155;">${fmtMoneyFull(row.unitPriceExclGst)}</td>
-          <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #64748b;">${fmtMoneyFull(row.unitGst)} <span style="font-size:10px;color:#94a3b8;">(${row.itemGstRate}%)</span></td>
-          <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-weight: 700; color: #4f46e5;">${fmtMoneyFull(row.globxUnit)}</td>
-          <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-weight: 700; color: #4f46e5; background-color: #f5f3ff;">${fmtMoneyFull(row.globxTotal)}</td>
+          <td style="padding: 8px 10px; text-align: center; font-weight: bold; color: #64748b; font-family: monospace; border-right: 1px solid #e2e8f0;">${row.sNo}</td>
+          <td style="padding: 8px 10px; font-weight: 600; color: #1e293b; border-right: 1px solid #e2e8f0;">${escHtml(row.desc)}</td>
+          <td style="padding: 8px 10px; text-align: center; color: #334155; font-weight: 500; border-right: 1px solid #e2e8f0;">${row.qty}</td>
+          <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #475569; border-right: 1px solid #e2e8f0;">${fmtPricingMoney(row.basicPrice)}</td>
+          <td style="padding: 8px 10px; text-align: center; color: #4338ca; font-weight: 700; border-right: 1px solid #e2e8f0;">${row.itemMargin.toFixed(2)}%</td>
+          <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #1e3a8a; background-color: #f8fbff; border-right: 1px solid #e2e8f0;">${fmtPricingMoney(row.unitPriceExclGst)}</td>
+          <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-weight: 600; color: #1e3a8a; background-color: #f8fbff; border-right: 1px solid #e2e8f0;">${fmtPricingMoney(row.totalSellingExclGst)}</td>
+          <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #64748b; border-right: 1px solid #e2e8f0;">${fmtPricingMoney(row.unitGst)} <span style="font-size:10px;color:#94a3b8;">(${row.itemGstRate}%)</span></td>
+          <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-weight: 700; color: #9a3412; background-color: #fffaf5; border-right: 1px solid #e2e8f0;">${fmtPricingMoney(row.globxUnit)}</td>
+          <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-weight: 700; color: #9a3412; background-color: #fff7ed;">${fmtPricingMoney(row.globxTotal)}</td>
         </tr>
       `).join('')
 
     const grandBasePurchase = calc.grandBaseCost
+    const grandSellingExclGst = calc.grandSellingExclGst
     const grandGlobxTotal = calc.grandGlobxTotal
     const effectiveMargin = calc.effectiveMarginPct.toFixed(2)
     const hasBuyback = calc.buybackValue > 0
     const bbCell = 'padding: 8px 10px; text-align: right; color: #475569; font-size: 12px; border-right: 1px solid #e2e8f0;'
     const buybackRowsHtml = hasBuyback ? `
               <tr style="background-color: #ffffff; border-top: 2px solid #cbd5e1;">
-                <td colspan="8" style="${bbCell}">Total before buyback (incl. GST)</td>
-                <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #334155;">${fmtMoneyFull(calc.grandTotalBeforeBuyback)}</td>
+                <td colspan="9" style="${bbCell}">Total before buyback (incl. GST)</td>
+                <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #334155;">${fmtPricingMoney(calc.grandTotalBeforeBuyback)}</td>
               </tr>${calc.buybackLines.map(l => `
               <tr style="background-color: #ffffff;">
-                <td colspan="8" style="${bbCell}">Less: Buyback — ${escHtml(l.product || 'Item')} (${l.qty} × ${fmtMoneyFull(l.unitPrice)})</td>
-                <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #be123c;">− ${fmtMoneyFull(l.total)}</td>
+                <td colspan="9" style="${bbCell}">Less: Buyback — ${escHtml(l.product || 'Item')} (${l.qty} × ${fmtPricingMoney(l.unitPrice)})</td>
+                <td style="padding: 8px 10px; text-align: right; font-family: monospace; color: #be123c;">− ${fmtPricingMoney(l.total)}</td>
               </tr>`).join('')}${calc.buybackLines.length > 1 ? `
               <tr style="background-color: #ffffff;">
-                <td colspan="8" style="${bbCell} font-weight: 700;">Total buyback</td>
-                <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-weight: 700; color: #be123c;">− ${fmtMoneyFull(calc.buybackValue)}</td>
+                <td colspan="9" style="${bbCell} font-weight: 700;">Total buyback</td>
+                <td style="padding: 8px 10px; text-align: right; font-family: monospace; font-weight: 700; color: #be123c;">− ${fmtPricingMoney(calc.buybackValue)}</td>
               </tr>` : ''}` : ''
+
+    const thToneStyle = {
+      neutral: 'background-color: #f8fafc; color: #475569;',
+      blue: 'background-color: #eff6ff; color: #1e40af;',
+      peach: 'background-color: #fff7ed; color: #9a3412;',
+    }
+    const headerCellsHtml = PRICING_TABLE_COLUMNS.map((col, idx) => {
+      const borderRight = idx < PRICING_TABLE_COLUMNS.length - 1 ? 'border-right: 1px solid #e2e8f0;' : ''
+      return `<th style="padding: 10px; text-align: ${col.align}; ${thToneStyle[col.tone]} ${borderRight}">${col.label}</th>`
+    }).join('')
 
     return `
       <div style="margin-top: 14px; margin-bottom: 14px; border: 1px solid #c7d2fe; border-radius: 10px; overflow: hidden; background-color: #ffffff; box-shadow: 0 2px 4px rgba(0,0,0,0.02);">
         <div style="background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%); padding: 12px 16px; color: #ffffff; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center;">
-          <span>📊 Commercial Pricing Breakdown (Base → Margin → Unit Price w/ GST → GlobX Total)</span>
-          <span style="font-size: 11px; background: rgba(255,255,255,0.2); padding: 3px 8px; border-radius: 4px;">L1 Distributor: ${l1Q.distName}</span>
+          <span>📊 Commercial Pricing Breakdown</span>
+          <span style="font-size: 11px; background: rgba(255,255,255,0.2); padding: 3px 8px; border-radius: 4px;">L1 Distributor: ${escHtml(l1Q.distName)}</span>
         </div>
         <div style="overflow-x: auto;">
           <table style="width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
             <thead>
-              <tr style="background-color: #f8fafc; color: #475569; font-size: 11px; font-weight: 700; text-transform: uppercase; border-bottom: 2px solid #e2e8f0;">
-                <th style="padding: 10px; text-align: center; border-right: 1px solid #e2e8f0;">S.No</th>
-                <th style="padding: 10px; border-right: 1px solid #e2e8f0;">Item Description</th>
-                <th style="padding: 10px; text-align: center; border-right: 1px solid #e2e8f0;">Qty</th>
-                <th style="padding: 10px; text-align: right; border-right: 1px solid #e2e8f0;">Base Purchase Price</th>
-                <th style="padding: 10px; text-align: center; border-right: 1px solid #e2e8f0;">Margin %</th>
-                <th style="padding: 10px; text-align: right; border-right: 1px solid #e2e8f0;">GlobX Unit Price Excl GST</th>
-                <th style="padding: 10px; text-align: right; border-right: 1px solid #e2e8f0;">GST (₹)</th>
-                <th style="padding: 10px; text-align: right; border-right: 1px solid #e2e8f0;">GlobX Unit Price w/GST</th>
-                <th style="padding: 10px; text-align: right; background-color: #ede9fe; color: #3730a3;">GlobX Total (incl. GST) (₹)</th>
+              <tr style="font-size: 11px; font-weight: 700; border-bottom: 2px solid #e2e8f0;">
+                ${headerCellsHtml}
               </tr>
             </thead>
             <tbody>
@@ -2756,10 +2682,13 @@ export function Stage4Workspace({ bid, onRefresh }) {
             </tbody>
             <tfoot>${buybackRowsHtml}
               <tr style="background-color: #f8fafc; font-weight: bold; border-top: 2px solid #cbd5e1;">
-                <td colspan="4" style="padding: 12px 10px; text-align: right; color: #334155; font-size: 12px; border-right: 1px solid #e2e8f0;">Grand Total Summary (Base Cost: ${fmtMoneyFull(grandBasePurchase)}):</td>
+                <td colspan="3" style="padding: 12px 10px; text-align: right; color: #334155; font-size: 12px; border-right: 1px solid #e2e8f0;">Grand Total Summary:</td>
+                <td style="padding: 12px 10px; text-align: right; font-family: monospace; color: #334155; font-size: 12px; border-right: 1px solid #e2e8f0;">${fmtPricingMoney(grandBasePurchase)}</td>
                 <td style="padding: 12px 10px; text-align: center; color: #4338ca; font-size: 12px; border-right: 1px solid #e2e8f0;">${effectiveMargin}%</td>
-                <td colspan="3" style="padding: 12px 10px; text-align: right; color: #64748b; font-size: 11px; border-right: 1px solid #e2e8f0;">${hasBuyback ? 'TOTAL OFFERED VALUE AFTER BUYBACK (INCL. GST)' : 'TOTAL OFFERED VALUE (INCL. GST)'}</td>
-                <td style="padding: 12px 10px; text-align: right; font-family: monospace; font-size: 13px; font-weight: 800; color: #4338ca; background-color: #ede9fe;">${fmtMoneyFull(grandGlobxTotal)}</td>
+                <td style="padding: 12px 10px; text-align: right; color: #94a3b8; border-right: 1px solid #e2e8f0;">—</td>
+                <td style="padding: 12px 10px; text-align: right; font-family: monospace; color: #1e40af; background-color: #eff6ff; font-size: 12px; border-right: 1px solid #e2e8f0;">${fmtPricingMoney(grandSellingExclGst)}</td>
+                <td colspan="2" style="padding: 12px 10px; text-align: right; color: #64748b; font-size: 11px; border-right: 1px solid #e2e8f0;">${hasBuyback ? 'TOTAL OFFERED AFTER BUYBACK (INCL. GST)' : 'TOTAL OFFERED (INCL. GST)'}</td>
+                <td style="padding: 12px 10px; text-align: right; font-family: monospace; font-size: 13px; font-weight: 800; color: #9a3412; background-color: #ffedd5;">${fmtPricingMoney(grandGlobxTotal)}</td>
               </tr>
             </tfoot>
           </table>
@@ -2884,9 +2813,9 @@ export function Stage4Workspace({ bid, onRefresh }) {
   )
 
   const handleApprovePricing = async (customRemarks = null) => {
+    if (buybackExceedsTotal) { toast.error('Buyback is larger than the total before buyback — fix the buyback value or margins first'); return }
     setApprovingLoading(true)
     const decRemarks = (customRemarks != null ? customRemarks : decisionRemarks).trim()
-    if (buybackExceedsTotal) { toast.error('Buyback is larger than the total before buyback — fix the buyback value or margins first'); return }
     const nowISO = new Date().toISOString()
     const finalMargin = l1Calculations?.effectiveMarginPct ?? marginPct
     const finalTotal = l1Calculations?.grandGlobxTotal ?? null
@@ -3611,7 +3540,7 @@ export function Stage4Workspace({ bid, onRefresh }) {
                 </h4>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Calculation Sequence: <strong>Base Purchase Price → Margin % (applied to Base) → GlobX Unit Price Excl GST → GST (18%) → GlobX Unit Price w/GST → GlobX Total Price</strong>
+                Calculation Sequence: <strong>Purchase Price Basic → Margin % → GLOBX Unit Price → GLOBX Total Price → GST on Globx Unit Price → GLOBX Unit Price with GST → GLOBX Total Price with GST</strong>
               </p>
             </div>
 
@@ -3627,17 +3556,21 @@ export function Stage4Workspace({ bid, onRefresh }) {
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-[11px] border-collapse">
               <thead>
-                <tr className="bg-muted/60 text-muted-foreground font-bold text-[10px] uppercase tracking-wider">
-                  <th className="border border-border p-2 text-center">S.No</th>
-                  <th className="border border-border p-2 text-left">Item Description</th>
-                  <th className="border border-border p-2 text-left">OEM</th>
-                  <th className="border border-border p-2 text-center">Qty</th>
-                  <th className="border border-border p-2 text-right">Base Purchase Price</th>
-                  <th className="border border-border p-2 text-center">Margin %</th>
-                  <th className="border border-border p-2 text-right">GlobX Unit Price Excl GST</th>
-                  <th className="border border-border p-2 text-right">GST (₹)</th>
-                  <th className="border border-border p-2 text-right">GlobX Unit Price w/GST</th>
-                  <th className="border border-border p-2 text-right bg-indigo-50/80 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200">GlobX Total (incl. GST) (₹)</th>
+                <tr>
+                  {PRICING_TABLE_COLUMNS.map((col) => {
+                    const toneCls =
+                      col.tone === 'blue'
+                        ? 'bg-sky-50/90 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200'
+                        : col.tone === 'peach'
+                        ? 'bg-amber-50/90 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                        : 'bg-muted/60 text-muted-foreground'
+                    const alignCls = col.align === 'center' ? 'text-center' : col.align === 'right' ? 'text-right' : 'text-left'
+                    return (
+                      <th key={col.key} className={`border border-border p-2 font-bold text-[10px] tracking-wide ${alignCls} ${toneCls}`}>
+                        {col.label}
+                      </th>
+                    )
+                  })}
                 </tr>
               </thead>
               <tbody>
@@ -3645,19 +3578,16 @@ export function Stage4Workspace({ bid, onRefresh }) {
                   <tr key={row.sNo} className="hover:bg-muted/10 transition-colors">
                     <td className="border border-border p-2 text-center font-mono font-bold text-muted-foreground">{row.sNo}</td>
                     <td className="border border-border p-2 font-medium text-foreground">{row.desc}</td>
-                    <td className="border border-border p-2 text-muted-foreground">{row.oem || resolvedOemByProductName[row.desc] || '—'}</td>
                     <td className="border border-border p-2 text-center font-semibold">{row.qty}</td>
-                    <td className="border border-border p-2 text-right font-mono text-muted-foreground">{fmtMoneyFull(row.basicPrice)}</td>
+                    <td className="border border-border p-2 text-right font-mono text-muted-foreground">{fmtPricingMoney(row.basicPrice)}</td>
                     <td className="border border-border p-2 text-center font-semibold text-indigo-600 dark:text-indigo-400">{row.itemMargin}%</td>
-                    <td className="border border-border p-2 text-right font-mono text-foreground">
-                      {fmtMoneyFull(row.unitPriceExclGst)}
-
-                    </td>
+                    <td className="border border-border p-2 text-right font-mono text-sky-900 dark:text-sky-200 bg-sky-50/30 dark:bg-sky-950/15">{fmtPricingMoney(row.unitPriceExclGst)}</td>
+                    <td className="border border-border p-2 text-right font-mono font-semibold text-sky-900 dark:text-sky-200 bg-sky-50/30 dark:bg-sky-950/15">{fmtPricingMoney(row.totalSellingExclGst)}</td>
                     <td className="border border-border p-2 text-right font-mono text-muted-foreground">
-                      {fmtMoneyFull(row.unitGst)} <span className="text-[9px] text-muted-foreground/70">({row.itemGstRate}%)</span>
+                      {fmtPricingMoney(row.unitGst)} <span className="text-[9px] text-muted-foreground/70">({row.itemGstRate}%)</span>
                     </td>
-                    <td className="border border-border p-2 text-right font-mono font-bold text-indigo-600 dark:text-indigo-400">{fmtMoneyFull(row.globxUnit)}</td>
-                    <td className="border border-border p-2 text-right font-mono font-extrabold text-indigo-700 dark:text-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20">{fmtMoneyFull(row.globxTotal)}</td>
+                    <td className="border border-border p-2 text-right font-mono font-bold text-amber-900 dark:text-amber-200 bg-amber-50/35 dark:bg-amber-950/15">{fmtPricingMoney(row.globxUnit)}</td>
+                    <td className="border border-border p-2 text-right font-mono font-extrabold text-amber-900 dark:text-amber-200 bg-amber-50/55 dark:bg-amber-950/25">{fmtPricingMoney(row.globxTotal)}</td>
                   </tr>
                 )}
               </tbody>
@@ -3666,30 +3596,32 @@ export function Stage4Workspace({ bid, onRefresh }) {
                   <>
                     <tr className="text-xs border-t-2 border-border">
                       <td colSpan={9} className="border border-border p-2 text-right text-muted-foreground uppercase tracking-wider">Total Before Buyback (Incl. GST):</td>
-                      <td className="border border-border p-2 text-right font-mono font-bold text-foreground">{fmtMoneyFull(l1Calculations.grandTotalBeforeBuyback)}</td>
+                      <td className="border border-border p-2 text-right font-mono font-bold text-foreground">{fmtPricingMoney(l1Calculations.grandTotalBeforeBuyback)}</td>
                     </tr>
                     {l1Calculations.buybackLines.map(l =>
                       <tr key={l.id} className="text-xs">
                         <td colSpan={9} className="border border-border p-2 text-right text-muted-foreground tracking-wider">
-                          Less: Buyback — {l.product || 'Item'} ({l.qty} × {fmtMoneyFull(l.unitPrice)})
+                          Less: Buyback — {l.product || 'Item'} ({l.qty} × {fmtPricingMoney(l.unitPrice)})
                         </td>
-                        <td className="border border-border p-2 text-right font-mono font-bold text-rose-600 dark:text-rose-400">− {fmtMoneyFull(l.total)}</td>
+                        <td className="border border-border p-2 text-right font-mono font-bold text-rose-600 dark:text-rose-400">− {fmtPricingMoney(l.total)}</td>
                       </tr>
                     )}
                     {l1Calculations.buybackLines.length > 1 && (
                       <tr className="text-xs">
                         <td colSpan={9} className="border border-border p-2 text-right text-muted-foreground uppercase tracking-wider">Total Buyback:</td>
-                        <td className="border border-border p-2 text-right font-mono font-bold text-rose-600 dark:text-rose-400">− {fmtMoneyFull(l1Calculations.buybackValue)}</td>
+                        <td className="border border-border p-2 text-right font-mono font-bold text-rose-600 dark:text-rose-400">− {fmtPricingMoney(l1Calculations.buybackValue)}</td>
                       </tr>
                     )}
                   </>
                 )}
                 <tr className="bg-muted/40 font-bold border-t-2 border-border text-xs">
-                  <td colSpan={4} className="border border-border p-2.5 text-right text-muted-foreground uppercase tracking-wider">Grand Total Summary:</td>
-                  <td className="border border-border p-2.5 text-right font-mono font-bold text-foreground">{fmtMoneyFull(l1Calculations.grandBaseCost)}</td>
+                  <td colSpan={3} className="border border-border p-2.5 text-right text-muted-foreground uppercase tracking-wider">Grand Total Summary:</td>
+                  <td className="border border-border p-2.5 text-right font-mono font-bold text-foreground" title="Total Base Purchase Cost">{fmtPricingMoney(l1Calculations.grandBaseCost)}</td>
                   <td className="border border-border p-2.5 text-center font-bold text-indigo-700 dark:text-indigo-300">{l1Calculations.effectiveMarginPct.toFixed(2)}%</td>
-                  <td colSpan={3} className="border border-border p-2.5 text-right text-muted-foreground uppercase tracking-wider">{l1Calculations.buybackValue > 0 ? 'Total Offered Value After Buyback (Incl. GST):' : 'Total Offered Value (Incl. GST):'}</td>
-                  <td className="border border-border p-2.5 text-right font-mono text-sm font-extrabold text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/40">{fmtMoneyFull(l1Calculations.grandGlobxTotal)}</td>
+                  <td className="border border-border p-2.5 text-right text-muted-foreground">—</td>
+                  <td className="border border-border p-2.5 text-right font-mono font-bold text-sky-900 dark:text-sky-200 bg-sky-50/40 dark:bg-sky-950/20" title="Total GLOBX Price (Excl. GST)">{fmtPricingMoney(l1Calculations.grandSellingExclGst)}</td>
+                  <td colSpan={2} className="border border-border p-2.5 text-right text-muted-foreground uppercase tracking-wider">{l1Calculations.buybackValue > 0 ? 'Net Offered (Incl. GST):' : 'Total Offered (Incl. GST):'}</td>
+                  <td className="border border-border p-2.5 text-right font-mono text-sm font-extrabold text-amber-900 dark:text-amber-200 bg-amber-50/80 dark:bg-amber-950/40">{fmtPricingMoney(l1Calculations.grandGlobxTotal)}</td>
                 </tr>
               </tfoot>
             </table>

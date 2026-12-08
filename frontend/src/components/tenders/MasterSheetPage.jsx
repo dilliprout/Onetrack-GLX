@@ -15,6 +15,7 @@ import {
   getFinEvalStatusVal, getPoRecvStatusVal, getBidResultVal,
 } from '../../lib/tenderFormat'
 import { SHEET_COLUMNS } from '../../lib/sheetColumns'
+import { formatSupportPartners } from '../../lib/supportPartners'
 import { isHttpUrl } from '../../lib/tenderSpec'
 import { statusStyle } from '../../services/bids'
 import { readMasterSheetDrill } from '../../lib/masterSheetDrill'
@@ -97,11 +98,12 @@ const RENDER = [
   {
     key: 'support_type', label: 'Bid Support', minWidth: 150,
     render: (b) => {
+      const partners = formatSupportPartners(b)
       if (b.support_type === 'IN_SUPPORT') {
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
             <span>📥 In-Support</span>
-            {b.support_partner_name && <span className="font-semibold text-muted-foreground">({b.support_partner_name})</span>}
+            {partners && <span className="font-semibold text-muted-foreground">({partners})</span>}
           </span>
         )
       }
@@ -109,15 +111,16 @@ const RENDER = [
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-700 dark:text-purple-300">
             <span>📤 Out-Support</span>
-            {b.support_partner_name && <span className="font-semibold text-muted-foreground">({b.support_partner_name})</span>}
+            {partners && <span className="font-semibold text-muted-foreground">({partners})</span>}
           </span>
         )
       }
       return <span className="text-muted-foreground text-xs font-medium">GLOBX</span>
     },
     exportValue: (b) => {
-      if (b.support_type === 'IN_SUPPORT') return `In-Support (${b.support_partner_name || 'Partner'})`
-      if (b.support_type === 'OUT_SUPPORT') return `Out-Support (${b.support_partner_name || 'Partner'})`
+      const partners = formatSupportPartners(b, 'Partner')
+      if (b.support_type === 'IN_SUPPORT') return `In-Support (${partners})`
+      if (b.support_type === 'OUT_SUPPORT') return `Out-Support (${partners})`
       return 'GLOBX'
     }
   },

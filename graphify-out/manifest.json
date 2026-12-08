@@ -138,9 +138,9 @@
     "semantic_hash": ""
   },
   "backend/internal/bid/domain/models.go": {
-    "mtime": 1794548063.8578696,
-    "seen": 1795706232.6193333,
-    "ast_hash": "7bf50da91693096e486bab74c4610e02",
+    "mtime": 1796113737.5868049,
+    "seen": 1796114836.4475904,
+    "ast_hash": "6a06dc895e6f167e019d5327de887175",
     "semantic_hash": ""
   },
   "backend/internal/bid/handler/handler.go": {
@@ -198,21 +198,21 @@
     "semantic_hash": "bbd02730ec575b33f5aa9a6249cf4d14"
   },
   "backend/internal/bid/repository/postgres.go": {
-    "mtime": 1794548083.0430126,
-    "seen": 1795706232.6193333,
-    "ast_hash": "4b6fbb91c3119bfa2eeed134f4aca8d3",
+    "mtime": 1796113777.2677996,
+    "seen": 1796114836.4579952,
+    "ast_hash": "64e5e4d06711a4b10ea74b7fed2dc753",
     "semantic_hash": ""
   },
   "backend/internal/bid/service/bid_service.go": {
-    "mtime": 1794547733.262419,
-    "seen": 1795706232.6193333,
-    "ast_hash": "5c92510af40ef0782bb34d0d446938f9",
+    "mtime": 1796113829.3340778,
+    "seen": 1796114836.4579952,
+    "ast_hash": "98b7f415d25022160b58735e3efb975d",
     "semantic_hash": ""
   },
   "backend/internal/bid/service/bid_service_test.go": {
-    "mtime": 1794547733.2703636,
-    "seen": 1795706232.6193333,
-    "ast_hash": "331707d091555dea0d8bb5342012ac6c",
+    "mtime": 1796113859.9805422,
+    "seen": 1796114836.4579952,
+    "ast_hash": "144e18cc9753a9d26a41d1f9d2a51d9a",
     "semantic_hash": ""
   },
   "backend/internal/bid/service/transitions.go": {
@@ -636,9 +636,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/AddTenderPage.jsx": {
-    "mtime": 1795670589.2425363,
-    "seen": 1795706232.6207933,
-    "ast_hash": "0d5419d566e7493f00cb3bc61091299b",
+    "mtime": 1796114009.421638,
+    "seen": 1796114836.5378792,
+    "ast_hash": "0fe09f95c02af453c9915c4caf84402f",
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/ChecklistTab.jsx": {
@@ -648,9 +648,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/EditTenderDialog.jsx": {
-    "mtime": 1794547733.367787,
-    "seen": 1795706232.6207933,
-    "ast_hash": "3d533c6f0ee83677eb950ee82e344abd",
+    "mtime": 1796114050.6327748,
+    "seen": 1796114836.5413847,
+    "ast_hash": "b83cdcc96e8c36d660a461fb00597462",
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/ImportedPill.jsx": {
@@ -666,9 +666,9 @@
     "semantic_hash": "6fe5b5641dddf7b9e26398f47ae6e335"
   },
   "frontend/src/components/tenders/MasterSheetPage.jsx": {
-    "mtime": 1794547733.3866918,
-    "seen": 1795706232.6207933,
-    "ast_hash": "e31887d4281e66134f6877400099e5c7",
+    "mtime": 1796114104.173767,
+    "seen": 1796114836.5453887,
+    "ast_hash": "888ca5a92ea903f12b2badcf989bb65d",
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/PricingSuggestionHint.jsx": {
@@ -684,21 +684,21 @@
     "semantic_hash": "bbc9257dcd7476ea7b2c17a173e779bf"
   },
   "frontend/src/components/tenders/StageWorkspaces.jsx": {
-    "mtime": 1793979627.852321,
-    "seen": 1793980350.44543,
-    "ast_hash": "eab83d59a480694a5431032ca97ce6e9",
+    "mtime": 1796113951.154297,
+    "seen": 1796114836.5473657,
+    "ast_hash": "f093102bfc5bd3979f22d573691daee3",
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/TenderDetailPage.jsx": {
-    "mtime": 1795409494.0652235,
-    "seen": 1795706232.6207933,
-    "ast_hash": "a72bda0fa1d155f60becad1accd3e597",
+    "mtime": 1796114089.5907907,
+    "seen": 1796114836.549788,
+    "ast_hash": "3fa87e5014be8902203c6ff62fc1cb0d",
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/TendersPage.jsx": {
-    "mtime": 1794548369.7395387,
-    "seen": 1795706232.6207933,
-    "ast_hash": "35380db99b35fb9b4eb15f8fb71e2854",
+    "mtime": 1796114100.3130066,
+    "seen": 1796114836.5509858,
+    "ast_hash": "1cefe34274f6e9abbb2d8521eec6e0d7",
     "semantic_hash": ""
   },
   "frontend/src/components/ui/FaqSection.jsx": {
@@ -1010,529 +1010,529 @@
   "backend/cmd/emdfix/apply.sql": {
     "mtime": 1788760753.9037547,
     "seen": 1795706232.6193333,
-    "ast_hash": "89480311bea194d5f74761962e17bc13",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/cmd/emdfix/dryrun.sql": {
     "mtime": 1788760743.0656934,
     "seen": 1795706232.6193333,
-    "ast_hash": "8284254b1d4d97b92a616a24ff187286",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000001_create_auth_schema.down.sql": {
     "mtime": 1779871533.0095854,
     "seen": 1795706232.6193333,
-    "ast_hash": "15a5d8bfa254b24d06399275bdae4922",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000001_create_auth_schema.up.sql": {
     "mtime": 1779871533.0095854,
     "seen": 1795706232.6193333,
-    "ast_hash": "11c1d3fdd8ab03907486d7213880a9cf",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000002_seed_auth_data.down.sql": {
     "mtime": 1779871533.0095854,
     "seen": 1795706232.6193333,
-    "ast_hash": "dd2cec08fd420e6da85600404e5d721a",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000002_seed_auth_data.up.sql": {
     "mtime": 1779871533.0095854,
     "seen": 1795706232.6193333,
-    "ast_hash": "e85c20ad605da75c936862f477836595",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000003_add_user_profile_fields.down.sql": {
     "mtime": 1779963793.6479673,
     "seen": 1795706232.6193333,
-    "ast_hash": "d1a3e4f0e4564c8166f14423e1063f06",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000003_add_user_profile_fields.up.sql": {
     "mtime": 1779963793.6479673,
     "seen": 1795706232.6193333,
-    "ast_hash": "31dbfbb0d71ca9a5fc9c150146323788",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000004_create_bid_schema.down.sql": {
     "mtime": 1780386395.779854,
     "seen": 1795706232.6193333,
-    "ast_hash": "5556e61462f45176cda615515ebdf4bb",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000004_create_bid_schema.up.sql": {
     "mtime": 1780386395.7850988,
     "seen": 1795706232.6193333,
-    "ast_hash": "45650a36f7c80d6796abdc0ea9ffb117",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000005_create_task_schema.down.sql": {
     "mtime": 1780386395.79048,
     "seen": 1795706232.6193333,
-    "ast_hash": "899c0f1f429f82b1df94f5f0c7abbb97",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000005_create_task_schema.up.sql": {
     "mtime": 1780386395.7965956,
     "seen": 1795706232.6193333,
-    "ast_hash": "eaeb8062aa89a1488629d765a4e3f655",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000006_seed_role_permissions.down.sql": {
     "mtime": 1780386395.8024974,
     "seen": 1795706232.6193333,
-    "ast_hash": "c6f42227db714e957f6a95885e912ede",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000006_seed_role_permissions.up.sql": {
     "mtime": 1784870879.6195145,
     "seen": 1795706232.6193333,
-    "ast_hash": "b66039d6eef02e20b7e7adba6b54eb09",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000007_v1_bid_checklists.down.sql": {
     "mtime": 1781678428.5076945,
     "seen": 1795706232.6193333,
-    "ast_hash": "6c6cb9fc3eedc72226b9d5d13c8c7632",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000007_v1_bid_checklists.up.sql": {
     "mtime": 1784871086.0717742,
     "seen": 1795706232.6193333,
-    "ast_hash": "8f72105372191d6afcb8bbeb3fe4d308",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000008_add_excel_bid_fields.down.sql": {
     "mtime": 1784722902.264852,
     "seen": 1795706232.6193333,
-    "ast_hash": "669c1ed7454d6d0dac38711fb2d600f5",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000008_add_excel_bid_fields.up.sql": {
     "mtime": 1784722895.9185908,
     "seen": 1795706232.6193333,
-    "ast_hash": "01e82603e7fbc646c63eae91bb735620",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000009_grant_user_view_to_team_roles.down.sql": {
     "mtime": 1784870872.1853428,
     "seen": 1795706232.6193333,
-    "ast_hash": "1685040323dbf53e9b7297c8029e1b91",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000009_grant_user_view_to_team_roles.up.sql": {
     "mtime": 1784870867.9097674,
     "seen": 1795706232.6193333,
-    "ast_hash": "c77b2c1ea9cc8c7db11c0f5a502cb6bb",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000010_migration_v2_schema.down.sql": {
     "mtime": 1785572921.294504,
     "seen": 1795706232.6193333,
-    "ast_hash": "fab7a16eb1a9048c7fd73cef8213c066",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000010_migration_v2_schema.up.sql": {
     "mtime": 1785572914.5562932,
     "seen": 1795706232.6193333,
-    "ast_hash": "526aaa6abd713f7ff024f57345ffe6a0",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000011_clean_v2_users_and_otp.down.sql": {
     "mtime": 1785574086.901858,
     "seen": 1795706232.6193333,
-    "ast_hash": "0359d39e5963ee2a28dfe19e6e87ba10",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000011_clean_v2_users_and_otp.up.sql": {
     "mtime": 1785580921.5567443,
     "seen": 1795706232.6193333,
-    "ast_hash": "31ac626aa4a7435427209c43ef5957eb",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000012_allow_nullable_user_fk.up.sql": {
     "mtime": 1785575423.703313,
     "seen": 1795706232.6193333,
-    "ast_hash": "253a75a39bb2f9735928bd205d46d8f9",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000013_purge_old_data_seed_v2.up.sql": {
     "mtime": 1785578100.9785044,
     "seen": 1795706232.6193333,
-    "ast_hash": "e9fa8c74dba7f07213f6b3edd49c8e08",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000014_v2_stage_completion_tracking.up.sql": {
     "mtime": 1785579488.035101,
     "seen": 1795706232.6193333,
-    "ast_hash": "8991fa4d568f3d322a22f2cfc8dda080",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000015_fix_bg_rate_numeric_precision.down.sql": {
     "mtime": 1785825004.4365635,
     "seen": 1795706232.6193333,
-    "ast_hash": "6dd56a499b9f27517a1ed0a205c873ce",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000015_fix_bg_rate_numeric_precision.up.sql": {
     "mtime": 1785824999.7254174,
     "seen": 1795706232.6193333,
-    "ast_hash": "504df5e54aeea9cc6a1468fe47152d22",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000016_add_stage_reviews.up.sql": {
     "mtime": 1785830828.6218824,
     "seen": 1795706232.6193333,
-    "ast_hash": "c914a698b0f22fe7cc6ee908298da449",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000017_purge_all_tenders_and_users_except_sadmin.up.sql": {
     "mtime": 1787634229.691868,
     "seen": 1795706232.6193333,
-    "ast_hash": "4e9233b3628b8efe7236f2503517c01f",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000018_ensure_checklist_group.up.sql": {
     "mtime": 1786097951.5468738,
     "seen": 1795706232.6193333,
-    "ast_hash": "0929b59bc375497c1cfcbe380533481e",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000019_add_pricing_workspace.up.sql": {
     "mtime": 1786380117.093483,
     "seen": 1795706232.6193333,
-    "ast_hash": "339813623bfacd4fa34177479519c98f",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000020_add_oem_workspace.up.sql": {
     "mtime": 1786519293.2984886,
     "seen": 1795706232.6193333,
-    "ast_hash": "0ee40552f28041e80b72b778d3b95f31",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000021_cleanup_unnecessary_permissions.up.sql": {
     "mtime": 1786531741.0402398,
     "seen": 1795706232.6193333,
-    "ast_hash": "f34b8506177a9c297fcad6e1da318ff7",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000022_user_roles_primary_secondary.down.sql": {
     "mtime": 1786556999.9572368,
     "seen": 1795706232.6193333,
-    "ast_hash": "722099cdd87bfc8738d9d3671024d843",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000022_user_roles_primary_secondary.up.sql": {
     "mtime": 1786556696.7553372,
     "seen": 1795706232.6193333,
-    "ast_hash": "507bcc7878071f1a528d2e0ea6499c8a",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000023_add_emd_bank_details.up.sql": {
     "mtime": 1786960042.0653954,
     "seen": 1795706232.6193333,
-    "ast_hash": "34da8ec86de476b0c8e4a1c0442b7cd6",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000024_drop_task_schema.down.sql": {
     "mtime": 1787036055.0335128,
     "seen": 1795706232.6193333,
-    "ast_hash": "dcf894dcfa007c9b7641f91ea47e4df7",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000024_drop_task_schema.up.sql": {
     "mtime": 1787036033.7141154,
     "seen": 1795706232.6193333,
-    "ast_hash": "2de233234dbf9234768931181291038c",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000025_add_award_delivery_dates.down.sql": {
     "mtime": 1787040381.227528,
     "seen": 1795706232.6193333,
-    "ast_hash": "ba9af630025821b86d3fe5d79d97504f",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000025_add_award_delivery_dates.up.sql": {
     "mtime": 1787040373.2088702,
     "seen": 1795706232.6193333,
-    "ast_hash": "5102130045dded9c64ebd87a898e0b53",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000026_add_emd_ready_and_delivery_complete.down.sql": {
     "mtime": 1787143225.1984062,
     "seen": 1795706232.6193333,
-    "ast_hash": "6ed5829e8cb1f9e81907a3a252538946",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000026_add_emd_ready_and_delivery_complete.up.sql": {
     "mtime": 1787143217.6545298,
     "seen": 1795706232.6193333,
-    "ast_hash": "fcd2fc8cffbe2d7faa4f5b90e616affc",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000027_add_stage_history_event_details.down.sql": {
     "mtime": 1787208706.4339488,
     "seen": 1795706232.6193333,
-    "ast_hash": "3bbc1664d9864b940441294effd8f2f0",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000027_add_stage_history_event_details.up.sql": {
     "mtime": 1787208701.3131237,
     "seen": 1795706232.6193333,
-    "ast_hash": "ad1acf27556fddedd4d19a5bc1e227d2",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000028_add_emd_exemption_detail.down.sql": {
     "mtime": 1787726565.7782452,
     "seen": 1795706232.6193333,
-    "ast_hash": "fbb06c3be2e9c51b3a562cb33d3c67cb",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000028_add_emd_exemption_detail.up.sql": {
     "mtime": 1787726562.445889,
     "seen": 1795706232.6193333,
-    "ast_hash": "18f967cba46c4cb37516335863f8a0a5",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000029_rename_technical_manager_to_reporting_manager.down.sql": {
     "mtime": 1787727051.7647054,
     "seen": 1795706232.6193333,
-    "ast_hash": "e113abae3873926b2ee842c47857229b",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000029_rename_technical_manager_to_reporting_manager.up.sql": {
     "mtime": 1787727048.4548006,
     "seen": 1795706232.6193333,
-    "ast_hash": "6996a3c20caf476ec7578e538cb2545b",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000030_add_emd_not_applicable.down.sql": {
     "mtime": 1787808399.850147,
     "seen": 1795706232.6193333,
-    "ast_hash": "fb4a8ba430d5ec81ae4a5b30014be63b",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000030_add_emd_not_applicable.up.sql": {
     "mtime": 1787808394.4071674,
     "seen": 1795706232.6193333,
-    "ast_hash": "b52b0813d0980a73c9ce5ccc62725caa",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000031_unique_tender_identifiers.down.sql": {
     "mtime": 1788151984.7147112,
     "seen": 1795706232.6193333,
-    "ast_hash": "f5a6d934a2a6082d552857d1eb222891",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000031_unique_tender_identifiers.up.sql": {
     "mtime": 1788151984.7161646,
     "seen": 1795706232.6193333,
-    "ast_hash": "ddc424aaafe0963bf2047f80a53b96e2",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000032_add_closed_bid_status.down.sql": {
     "mtime": 1788151984.717183,
     "seen": 1795706232.6193333,
-    "ast_hash": "d9a2768332f32f91c407b9c5352b0131",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000032_add_closed_bid_status.up.sql": {
     "mtime": 1788151984.7185264,
     "seen": 1795706232.6193333,
-    "ast_hash": "73c2518940d85a3c169952186dba2f8c",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000033_add_quantity_and_rank.down.sql": {
     "mtime": 1788151984.7190647,
     "seen": 1795706232.6193333,
-    "ast_hash": "307b1a025d173b7969d0d803f3f1a92b",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000033_add_quantity_and_rank.up.sql": {
     "mtime": 1788151984.719599,
     "seen": 1795706232.6193333,
-    "ast_hash": "d871f137e3cf9aa8305e1d620654e363",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000034_add_account_manager_and_primary_review.down.sql": {
     "mtime": 1788249846.750471,
     "seen": 1795706232.6193333,
-    "ast_hash": "775a1b7ee1b9bc19b5afde07ce6413f5",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000034_add_account_manager_and_primary_review.up.sql": {
     "mtime": 1788249841.6976264,
     "seen": 1795706232.6193333,
-    "ast_hash": "32e573a3d9184e0605cfd19705ca408c",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000035_add_emd_exemption_types.down.sql": {
     "mtime": 1788266249.6841824,
     "seen": 1795706232.6193333,
-    "ast_hash": "d64e735ba010360bb72da75019984ade",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000035_add_emd_exemption_types.up.sql": {
     "mtime": 1788266341.150359,
     "seen": 1795706232.6193333,
-    "ast_hash": "f38da631ad2414b2325460cd146f6c24",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000036_backfill_am_presales_members.down.sql": {
     "mtime": 1788334236.1184971,
     "seen": 1795706232.6193333,
-    "ast_hash": "6a2e2aff86c1cf578d6d459aca498789",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000036_backfill_am_presales_members.up.sql": {
     "mtime": 1788334230.9431102,
     "seen": 1795706232.6193333,
-    "ast_hash": "2306f15093083c7b5df19d668e778653",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000037_add_alert_note_and_fix_category_spelling.down.sql": {
     "mtime": 1788777311.649884,
     "seen": 1795706232.6193333,
-    "ast_hash": "8f99fb2b2bef0b2207e34cb942a3fc9b",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000037_add_alert_note_and_fix_category_spelling.up.sql": {
     "mtime": 1788777304.3150568,
     "seen": 1795706232.6193333,
-    "ast_hash": "0fee74e9d22f4c81a84e8d46bf975d25",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000038_add_field_suggestions.down.sql": {
     "mtime": 1788936165.421537,
     "seen": 1795706232.6193333,
-    "ast_hash": "f9caadf44e1b2ea2799eee9ccf7b4300",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000038_add_field_suggestions.up.sql": {
     "mtime": 1788936162.1869578,
     "seen": 1795706232.6193333,
-    "ast_hash": "63d6c41a48c6b7ebf02a6a960b043dae",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000039_action_ledger.down.sql": {
     "mtime": 1788939532.2925322,
     "seen": 1795706232.6193333,
-    "ast_hash": "f1f3838b223b1af87f8ba9e727d30ea8",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000039_action_ledger.up.sql": {
     "mtime": 1788939526.4117346,
     "seen": 1795706232.6193333,
-    "ast_hash": "ed8fd5130c2fb636363b14b71389e280",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000040_create_feedback_schema.down.sql": {
     "mtime": 1788947011.7694235,
     "seen": 1795706232.6193333,
-    "ast_hash": "c914b5cab98da465c628afedb1edb6fa",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000040_create_feedback_schema.up.sql": {
     "mtime": 1788947001.9729824,
     "seen": 1795706232.6193333,
-    "ast_hash": "5122358747c143a3b22a274c451d3aa5",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000041_stage_access_control.down.sql": {
     "mtime": 1789017912.749852,
     "seen": 1795706232.6193333,
-    "ast_hash": "283c8e59e8da95578515861e09690de5",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000041_stage_access_control.up.sql": {
     "mtime": 1789018233.345126,
     "seen": 1795706232.6207933,
-    "ast_hash": "acc8988c571a928a7145152db3eef58e",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000042_backfill_new_field_suggestions.down.sql": {
     "mtime": 1789036858.9567318,
     "seen": 1795706232.6207933,
-    "ast_hash": "2b562de7124dd22716559645c5065ed8",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000042_backfill_new_field_suggestions.up.sql": {
     "mtime": 1789036854.6038642,
     "seen": 1795706232.6207933,
-    "ast_hash": "6cbf3c7970c0bc62c7e40809c32292a1",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000043_system_configurations.down.sql": {
     "mtime": 1789729042.2381926,
     "seen": 1795706232.6207933,
-    "ast_hash": "13223be50690557e18530ee1df5a1753",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000043_system_configurations.up.sql": {
     "mtime": 1789729032.8814757,
     "seen": 1795706232.6207933,
-    "ast_hash": "628c90f143b5b38e754eb5946dcd5850",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000044_heal_legacy_tenders_and_primary_review.down.sql": {
     "mtime": 1789736187.0707264,
     "seen": 1795706232.6207933,
-    "ast_hash": "672275c3f64cc00653b0d1c4423adcd6",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000044_heal_legacy_tenders_and_primary_review.up.sql": {
     "mtime": 1789736181.743458,
     "seen": 1795706232.6207933,
-    "ast_hash": "39a8dfb240c620b78e638eb6b7cdd2b1",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000045_tender_edit_approvals.down.sql": {
     "mtime": 1789970726.344669,
     "seen": 1795706232.6207933,
-    "ast_hash": "53f8493956fdabd5e31edc2e539feff7",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000045_tender_edit_approvals.up.sql": {
     "mtime": 1789970722.6041217,
     "seen": 1795706232.6207933,
-    "ast_hash": "2da1012b31156f8766e6644bcd1d694a",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000046_add_ticket_image.down.sql": {
     "mtime": 1789976544.632696,
     "seen": 1795706232.6207933,
-    "ast_hash": "79c06eb2ab212b6e51a1edddfd35cc24",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000046_add_ticket_image.up.sql": {
     "mtime": 1789976539.6968553,
     "seen": 1795706232.6207933,
-    "ast_hash": "7b79db69d6d9fd75b7ce17674c4050ce",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000047_generalize_tender_approvals.down.sql": {
     "mtime": 1790055748.501249,
     "seen": 1795706232.6207933,
-    "ast_hash": "7f8ea1923b68d86b2cfe733238222548",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000047_generalize_tender_approvals.up.sql": {
     "mtime": 1790055743.0296824,
     "seen": 1795706232.6207933,
-    "ast_hash": "1424702c7028b85065d1354ff2686e83",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000048_pricing_suggestion_window.down.sql": {
     "mtime": 1790062775.5365882,
     "seen": 1795706232.6207933,
-    "ast_hash": "c485338405250b89c09440e16d85e817",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000048_pricing_suggestion_window.up.sql": {
     "mtime": 1790062772.4795756,
     "seen": 1795706232.6207933,
-    "ast_hash": "18a95ca5d0ba7263599156e9eb5f757d",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "frontend/src/lib/checklistExport.js": {
@@ -1796,25 +1796,25 @@
   "backend/migrations/000049_alert_links.down.sql": {
     "mtime": 1790577162.9713948,
     "seen": 1795706232.6207933,
-    "ast_hash": "deef90b8179acc90f31b184ef5e72c86",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000049_alert_links.up.sql": {
     "mtime": 1790577162.970376,
     "seen": 1795706232.6207933,
-    "ast_hash": "22d6f06381ac46b343d3c8c86cb03345",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000050_skip_emd_stage_when_not_required.down.sql": {
     "mtime": 1790661949.5835743,
     "seen": 1795706232.6207933,
-    "ast_hash": "ece8b954554b40e3e70aca5c97c70321",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000050_skip_emd_stage_when_not_required.up.sql": {
     "mtime": 1790661948.5353255,
     "seen": 1795706232.6207933,
-    "ast_hash": "7f887d36eaf334e9b5cc951b66029321",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/internal/bid/domain/emd_models.go": {
@@ -1970,97 +1970,97 @@
   "backend/migrations/000051_create_leads_schema.down.sql": {
     "mtime": 1791438216.6846218,
     "seen": 1795706232.6207933,
-    "ast_hash": "de0a3bd63c724427310e5f39a62c430b",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000051_create_leads_schema.up.sql": {
     "mtime": 1791438216.6846218,
     "seen": 1795706232.6207933,
-    "ast_hash": "f33fa4aa0038ced09cc19e1beedeeaeb",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000052_allow_closed_bid_outcome.down.sql": {
     "mtime": 1791438216.6863675,
     "seen": 1795706232.6207933,
-    "ast_hash": "c26d5128c72b861b7e4cf6c47132fe0c",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000052_allow_closed_bid_outcome.up.sql": {
     "mtime": 1791438216.6863675,
     "seen": 1795706232.6207933,
-    "ast_hash": "5d56da2cbbe8564592351d16adb63140",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000053_lead_workflow.down.sql": {
     "mtime": 1791438216.6863675,
     "seen": 1795706232.6207933,
-    "ast_hash": "95f1c5923d2a3df2fe27928a80004d2f",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000053_lead_workflow.up.sql": {
     "mtime": 1791438216.6873796,
     "seen": 1795706232.6207933,
-    "ast_hash": "e11092808a0eb546c390a24a1d036bcb",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000054_add_tender_link.down.sql": {
     "mtime": 1791438216.6873796,
     "seen": 1795706232.6207933,
-    "ast_hash": "30404a91e19f2f1468de4ac593f119f2",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000054_add_tender_link.up.sql": {
     "mtime": 1791438216.6873796,
     "seen": 1795706232.6207933,
-    "ast_hash": "527ba81f7fd36030da4124082dd26dc3",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000055_working_calendar_and_deadline_engine.down.sql": {
     "mtime": 1791438216.688377,
     "seen": 1795706232.6207933,
-    "ast_hash": "c180b80818ab2d5c830b598a37926d8d",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000055_working_calendar_and_deadline_engine.up.sql": {
     "mtime": 1791438216.688377,
     "seen": 1795706232.6207933,
-    "ast_hash": "eb90ef70ca0903be36771b76cf97e9b7",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000056_red_zone_stakeholder_notifications.down.sql": {
     "mtime": 1791438216.6893744,
     "seen": 1795706232.6207933,
-    "ast_hash": "e44a3c2d0c4c1b8688a49cb6ddb20bc3",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000056_red_zone_stakeholder_notifications.up.sql": {
     "mtime": 1791438216.6898797,
     "seen": 1795706232.6207933,
-    "ast_hash": "066e5864df9927e633589ef345dae07c",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000057_customizable_deadline_and_scheduler_interval.down.sql": {
     "mtime": 1791438216.6898797,
     "seen": 1795706232.6207933,
-    "ast_hash": "a9781a1ad5c5ae7ef80dcd82f8ad07ff",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000057_customizable_deadline_and_scheduler_interval.up.sql": {
     "mtime": 1791438216.6898797,
     "seen": 1795706232.6207933,
-    "ast_hash": "49ca3027acf772e0a54190109ee943bb",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000058_emd_approval_payment_refund.down.sql": {
     "mtime": 1791438216.6913896,
     "seen": 1795706232.6207933,
-    "ast_hash": "0620d5eb4b298f78bf37118a8dba9904",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000058_emd_approval_payment_refund.up.sql": {
     "mtime": 1791438216.6913896,
     "seen": 1795706232.6207933,
-    "ast_hash": "77f4bb7834267bd3e090fef5423ed775",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "frontend/src/components/RouteErrorBoundary.jsx": {
@@ -2148,9 +2148,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/tenderFormParts.jsx": {
-    "mtime": 1795668859.6576107,
-    "seen": 1795706232.6207933,
-    "ast_hash": "7de0d96a0701becf6a42d29fa95bb14a",
+    "mtime": 1796114001.9796822,
+    "seen": 1796114836.5519626,
+    "ast_hash": "871de3ebc38725d708178dbcd2e72380",
     "semantic_hash": ""
   },
   "frontend/src/lib/leadDocs.js": {
@@ -2184,9 +2184,9 @@
     "semantic_hash": ""
   },
   "API_DOCUMENTATION.md": {
-    "mtime": 1795758859.3935244,
-    "seen": 1795758889.877646,
-    "ast_hash": "81efa0465a9282bcdfb9de81de4cb73a",
+    "mtime": 1796114288.6884816,
+    "seen": 1796114836.604315,
+    "ast_hash": "5d8015149748c6609d346156efa8a6a3",
     "semantic_hash": ""
   },
   "backend/internal/bid/handler/shortfall_handler.go": {
@@ -2216,37 +2216,37 @@
   "backend/migrations/000059_calendar_live_testing_and_escalation.down.sql": {
     "mtime": 1791443038.2719157,
     "seen": 1795706232.6207933,
-    "ast_hash": "a4a0c664a97b69e93bb188de26fa0777",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000059_calendar_live_testing_and_escalation.up.sql": {
     "mtime": 1791443038.2808247,
     "seen": 1795706232.6207933,
-    "ast_hash": "e8b96fe1229baca5e5147be971d91b58",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000060_org_roles_and_permission_matrix.down.sql": {
     "mtime": 1791538896.7394612,
     "seen": 1795706232.6207933,
-    "ast_hash": "2bfc0f6fa0da2f7b66740ab6f6228d38",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000060_org_roles_and_permission_matrix.up.sql": {
     "mtime": 1791538896.7394612,
     "seen": 1795706232.6207933,
-    "ast_hash": "faee967ee7169d2d9a8022545f6d7de3",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000061_post_bid_contacts.down.sql": {
     "mtime": 1791781163.214628,
     "seen": 1795706232.6207933,
-    "ast_hash": "0d764e66e8718757a0e7311f11825e12",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000061_post_bid_contacts.up.sql": {
     "mtime": 1791781163.214628,
     "seen": 1795706232.6207933,
-    "ast_hash": "f6ff4b86e726b322250edbd55b9a0047",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/ChecklistReview.jsx": {
@@ -2292,15 +2292,15 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/pendingEdit.js": {
-    "mtime": 1791702457.3987308,
-    "seen": 1791786672.6695182,
-    "ast_hash": "f59aeb982d8404a23a6fc8170dfb0f95",
+    "mtime": 1796113899.652673,
+    "seen": 1796114836.5805757,
+    "ast_hash": "a7973d3f31154876aaa5776d8e37f072",
     "semantic_hash": ""
   },
   "frontend/src/lib/pendingEdit.test.js": {
-    "mtime": 1791702458.4642258,
-    "seen": 1791786672.6695182,
-    "ast_hash": "8723019f3015dd1e968aff9fb282e447",
+    "mtime": 1796114134.799677,
+    "seen": 1796114836.5805757,
+    "ast_hash": "d34065942a5e106cf089dc9949783713",
     "semantic_hash": ""
   },
   "frontend/src/lib/roles.js": {
@@ -2318,13 +2318,13 @@
   "backend/migrations/000062_doc_shortfall.down.sql": {
     "mtime": 1791785363.2171657,
     "seen": 1795706232.6207933,
-    "ast_hash": "0c1b04a162253580d0aadbde8743578e",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000062_doc_shortfall.up.sql": {
     "mtime": 1791785363.191937,
     "seen": 1795706232.6207933,
-    "ast_hash": "938dc92f8a3bd458d2facfe6eae8c8b0",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/internal/bid/domain/contacts.go": {
@@ -2384,13 +2384,13 @@
   "backend/migrations/000063_tender_contacts.down.sql": {
     "mtime": 1791867123.3046725,
     "seen": 1795706232.6207933,
-    "ast_hash": "cdea95da09c373b6438e76f85895452b",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000063_tender_contacts.up.sql": {
     "mtime": 1791867888.8387601,
     "seen": 1795706232.6207933,
-    "ast_hash": "6a738d6874669b3f6f81dbafb26174d0",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "frontend/src/lib/sheetColumns.js": {
@@ -2492,13 +2492,13 @@
   "backend/migrations/000064_directory.down.sql": {
     "mtime": 1791975116.3912816,
     "seen": 1795706232.6207933,
-    "ast_hash": "2866ba3d00c080d4919f2905674c10f5",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000064_directory.up.sql": {
     "mtime": 1791975116.3377173,
     "seen": 1795706232.6207933,
-    "ast_hash": "0e873a16cc7ffac94e0191c9136e50fe",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/DocsTab.jsx": {
@@ -2618,73 +2618,73 @@
   "backend/migrations/000065_tender_documents.down.sql": {
     "mtime": 1792049638.1855853,
     "seen": 1795706232.6207933,
-    "ast_hash": "312c79c3a50228d978ab6fb6c7c01e93",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000065_tender_documents.up.sql": {
     "mtime": 1792049638.1598988,
     "seen": 1795706232.6207933,
-    "ast_hash": "2fccd91493631e8c4f2160c8ae44d535",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000066_lead_prebid.down.sql": {
     "mtime": 1792145786.37669,
     "seen": 1795706232.6207933,
-    "ast_hash": "ee9e6807a09bde5899d0ada811522a6e",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000066_lead_prebid.up.sql": {
     "mtime": 1792145786.37669,
     "seen": 1795706232.6207933,
-    "ast_hash": "a47e49ba37f736a8be2750a7e9b89987",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000067_user_preferences.down.sql": {
     "mtime": 1792145786.3781977,
     "seen": 1795706232.6207933,
-    "ast_hash": "eb831147b09ed55f8b7fa78cd42c9413",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000067_user_preferences.up.sql": {
     "mtime": 1792145786.3787296,
     "seen": 1795706232.6207933,
-    "ast_hash": "921090709a855735e88d8ce298e5d280",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000068_lead_event_target.down.sql": {
     "mtime": 1792145786.3787296,
     "seen": 1795706232.6207933,
-    "ast_hash": "ecb5263cce820fc93fa0cc6b71f997ac",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000068_lead_event_target.up.sql": {
     "mtime": 1792145786.3802762,
     "seen": 1795706232.6207933,
-    "ast_hash": "cd876d23dd76907681a8f038131dbb9b",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000069_credential_mails.down.sql": {
     "mtime": 1792213109.3505547,
     "seen": 1795706232.6207933,
-    "ast_hash": "cae8a72de2a0fa375ce01e6468246d46",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000069_credential_mails.up.sql": {
     "mtime": 1792213108.2991502,
     "seen": 1795706232.6207933,
-    "ast_hash": "047c9b9d4924a821fd3acfbeda054153",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000070_password_changed_at.down.sql": {
     "mtime": 1792214454.2932134,
     "seen": 1795706232.6207933,
-    "ast_hash": "3b411fbd5008754b2c96dc4fb252e33b",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000070_password_changed_at.up.sql": {
     "mtime": 1792214454.2682538,
     "seen": 1795706232.6207933,
-    "ast_hash": "7458ebcbfd6eb13107e7f8d074084bd4",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "frontend/src/components/admin/AccountSettings.jsx": {
@@ -2814,21 +2814,21 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/sheetSort.js": {
-    "mtime": 1793355858.400837,
-    "seen": 1793442414.941188,
-    "ast_hash": "a5ab3cbdadfba29fa913d79e17c194b5",
+    "mtime": 1796114108.1274383,
+    "seen": 1796114836.5830715,
+    "ast_hash": "6c546051a3f653b36f4672de5ad621c3",
     "semantic_hash": ""
   },
   "backend/migrations/000071_add_tender_delete_reason.down.sql": {
     "mtime": 1793006918.5621662,
     "seen": 1795706232.6207933,
-    "ast_hash": "3d6fc0053a06e78ed01e595d485703ab",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000071_add_tender_delete_reason.up.sql": {
     "mtime": 1793006911.2334263,
     "seen": 1795706232.6207933,
-    "ast_hash": "179a88fa8ee6a97d41f3d11152d7ac9c",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "frontend/src/components/tenders/DeadlineTasksLogoutDialog.jsx": {
@@ -3002,55 +3002,55 @@
   "backend/migrations/000048_add_bid_support.up.sql": {
     "mtime": 1793353433.3496416,
     "seen": 1795706232.6207933,
-    "ast_hash": "4f039c689352166f4471824d7138b319",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000072_add_closing_date_history.down.sql": {
     "mtime": 1794547733.3392904,
     "seen": 1795706232.6207933,
-    "ast_hash": "884d6d70c6746fb2c66d406168e0f68a",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000072_add_closing_date_history.up.sql": {
     "mtime": 1794547733.3448818,
     "seen": 1795706232.6207933,
-    "ast_hash": "9c6222bc69875aabf34c513638531d53",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000072_tech_eval.down.sql": {
     "mtime": 1793979029.1813922,
     "seen": 1795706232.6207933,
-    "ast_hash": "b9874c8ce2e4e9289b36e80b760a2a3a",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000072_tech_eval.up.sql": {
     "mtime": 1793979028.3548648,
     "seen": 1795706232.6207933,
-    "ast_hash": "fa6ce531d732af2fb8bf0bfe2dd99dce",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000073_chat_module.down.sql": {
     "mtime": 1795409494.0493755,
     "seen": 1795706232.6207933,
-    "ast_hash": "9b85af0a3f696586e2c3b183e17daf75",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000073_chat_module.up.sql": {
     "mtime": 1795409494.0493755,
     "seen": 1795706232.6207933,
-    "ast_hash": "5bdb7f4efa21a21b36c1bf344386b91e",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000074_lead_conversion.down.sql": {
     "mtime": 1795670376.3379965,
     "seen": 1795706232.6207933,
-    "ast_hash": "41df395a187cae1c2ad0e6f64f7f1ffc",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "backend/migrations/000074_lead_conversion.up.sql": {
     "mtime": 1795670376.0034225,
     "seen": 1795706232.6207933,
-    "ast_hash": "0d88e1e06e4d44ca71fa23b38a2c92be",
+    "ast_hash": "",
     "semantic_hash": ""
   },
   "frontend/src/components/AiAgentDialog.jsx": {
@@ -3105,6 +3105,30 @@
     "mtime": 1795668859.547963,
     "seen": 1795706232.6207933,
     "ast_hash": "6a82ddf36fd82fe7a53a944def1cf42c",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/pricing.js": {
+    "mtime": 1796113897.0921328,
+    "seen": 1796114836.5815904,
+    "ast_hash": "34be87e121bfc316ce73a5565db85e3e",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/pricing.test.js": {
+    "mtime": 1796114132.1218314,
+    "seen": 1796114836.5815904,
+    "ast_hash": "085c6829c30b506088023dd6e4345b36",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/supportPartners.js": {
+    "mtime": 1796113898.308482,
+    "seen": 1796114836.5830715,
+    "ast_hash": "3fdaa0e1564ccc6a3fb9bb8784ce0383",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/supportPartners.test.js": {
+    "mtime": 1796114133.6027102,
+    "seen": 1796114836.5830715,
+    "ast_hash": "de3cfdd0aee5ddfadde04f8be232ab67",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

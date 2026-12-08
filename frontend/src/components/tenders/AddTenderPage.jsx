@@ -50,7 +50,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { EmdBgSection, Field, ProductsTable } from "./tenderFormParts";
+import { EmdBgSection, Field, ProductsTable, SupportPartnersField } from "./tenderFormParts";
 import {
   BID_TYPES,
   SCOPE_TYPES,
@@ -65,6 +65,7 @@ import {
   resolveExtractedQuantity,
   toIsoOrUndefined,
 } from "../../lib/tenderSpec";
+import { cleanSupportPartners, buildSupportPayload } from "../../lib/supportPartners";
 import { createBid, extractTenderDocument, SUPPORT_TYPES } from "../../services/bids";
 import { tokenStorage } from "../../services/auth";
 import { useBidStore } from "../../store/useBidStore";
@@ -135,7 +136,7 @@ export function AddTenderPage() {
     remarks: "",
     scope_type: "Supply",
     support_type: "GLOBX",
-    support_partner_name: "",
+    support_partner_names: [""],
     // EMD bank/online payment details
     emd_bank_name: "",
     emd_account_number: "",
@@ -475,8 +476,11 @@ export function AddTenderPage() {
       if (!form.bid_type) e.bid_type = "Bid type is required";
       if (form.tender_link.trim() && !isHttpUrl(form.tender_link.trim()))
         e.tender_link = TENDER_LINK_ERROR;
-      if ((form.support_type === "IN_SUPPORT" || form.support_type === "OUT_SUPPORT") && !form.support_partner_name?.trim())
-        e.support_partner_name = "Supporting partner organization name is required";
+      if (
+        (form.support_type === "IN_SUPPORT" || form.support_type === "OUT_SUPPORT") &&
+        cleanSupportPartners(form.support_partner_names).length === 0
+      )
+        e.support_partner_names = "At least one supporting partner organization name is required";
       // The Account Manager decides which EMD route to go with, later, in
       // Primary Review.
       Object.assign(e, validateEmd(form, emdOnlineOn, emdDdOn));
@@ -544,12 +548,17 @@ export function AddTenderPage() {
         .filter((p) => p.product.trim() || p.description.trim())
         .map(({ id, ...rest }) => rest);
 
+      const supportPayload = buildSupportPayload(
+        form.support_type,
+        form.support_partner_names,
+      );
       const payload = {
         ...form,
         bid_owner_id: activeOwnerId,
         tender_link: form.tender_link.trim(),
-        support_type: form.support_type || "GLOBX",
-        support_partner_name: (form.support_type === "IN_SUPPORT" || form.support_type === "OUT_SUPPORT") && form.support_partner_name?.trim() ? form.support_partner_name.trim() : undefined,
+        support_type: supportPayload.support_type,
+        support_partner_names: supportPayload.support_partner_names,
+        support_partner_name: supportPayload.support_partner_name || undefined,
         presales_id: form.presales_id || undefined,
         quantity: form.quantity ? Number(form.quantity) : undefined,
         estimated_value: form.estimated_value
@@ -1093,7 +1102,12 @@ export function AddTenderPage() {
                                 onSelect={() => {
                                   set("support_type", st.value);
                                   if (st.value === "GLOBX") {
-                                    set("support_partner_name", "");
+                                    set("support_partner_names", [""]);
+                                  } else if (
+                                    !Array.isArray(form.support_partner_names) ||
+                                    form.support_partner_names.length === 0
+                                  ) {
+                                    set("support_partner_names", [""]);
                                   }
                                 }}
                                 className="flex flex-col items-start gap-0.5 py-2 cursor-pointer"
@@ -1106,26 +1120,13 @@ export function AddTenderPage() {
                         </DropdownMenu>
                       </Field>
 
-                      {/* Supporting Partner Organization (when In-Support or Out-Support) */}
-                      {(form.support_type === "IN_SUPPORT" || form.support_type === "OUT_SUPPORT") && (
-                        <Field
-                          label={
-                            form.support_type === "IN_SUPPORT"
-                              ? "Supporting Partner (Taking Support From)"
-                              : "Partner Organization (Providing Support To)"
-                          }
-                          tooltip="Enter the name of the partner organization involved in this supporting bid."
-                          error={errors.support_partner_name}
-                          required
-                        >
-                          <Input
-                            value={form.support_partner_name}
-                            onChange={(e) => set("support_partner_name", e.target.value)}
-                            placeholder="e.g. Bharat Electronics Ltd, Cisco, etc."
-                            className={inputCls(errors.support_partner_name)}
-                          />
-                        </Field>
-                      )}
+                      {/* Supporting Partner Organization(s) (when In-Support or Out-Support) */}
+                      <SupportPartnersField
+                        supportType={form.support_type}
+                        partners={form.support_partner_names}
+                        onChange={(next) => set("support_partner_names", next)}
+                        error={errors.support_partner_names}
+                      />
 
                       {/* Every tender is for some number of units or licences. */}
                       <Field label="Quantity">

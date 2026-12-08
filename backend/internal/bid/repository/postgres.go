@@ -53,7 +53,7 @@ func (r *postgresBidRepo) Create(ctx context.Context, params *domain.CreateBidPa
 			bid_result, ai_source_document_id, ai_extraction_confidence, stage_completions,
 			emd_not_applicable,
 			account_manager_id, presales_id, location, bg_duration_months, requested_products,
-			emd_exemption_types, alert_note, tender_link, calendar_id, support_type, support_partner_name
+			emd_exemption_types, alert_note, tender_link, calendar_id, support_type, support_partner_name, support_partner_names
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9,
@@ -70,9 +70,15 @@ func (r *postgresBidRepo) Create(ctx context.Context, params *domain.CreateBidPa
 			$42, $43, $44, $45, $46, $47, $48, '{"DISCOVERED": true}'::jsonb,
 			$49,
 			$52, $53, $54, $55, $56,
-			$57, $58, $59, $60, $61, $62
+			$57, $58, $59, $60, $61, $62, $63
 		) RETURNING id
 	`
+	supportPartnerNames := params.SupportPartnerNames
+	if supportPartnerNames == nil {
+		supportPartnerNames = []string{}
+	}
+	supportPartnerNamesJSON, _ := json.Marshal(supportPartnerNames)
+
 	var id string
 	err := r.pool.QueryRow(ctx, query,
 		params.BidNo, params.GemBidNo, params.Title, params.OrganizationName, params.DepartmentName,
@@ -93,7 +99,7 @@ func (r *postgresBidRepo) Create(ctx context.Context, params *domain.CreateBidPa
 		params.Quantity, params.OurRank,
 		params.AccountManagerID, params.PresalesID, params.Location, params.BGDurationMonths, params.RequestedProducts,
 		params.EMDExemptionTypes, params.AlertNote, params.TenderLink, params.CalendarID,
-		params.SupportType, params.SupportPartnerName,
+		params.SupportType, params.SupportPartnerName, supportPartnerNamesJSON,
 	).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("failed to create bid: %w", err)
@@ -165,7 +171,7 @@ func (r *postgresBidRepo) GetByID(ctx context.Context, id string) (*domain.BidWo
 		       requested_products, primary_review, alert_note, tender_link, post_bid, doc_shortfall, tech_eval,
 		       ` + derivedStatusExpr + ` AS derived_status,
 		       calendar_id, calculated_72h_deadline, deadline_remaining_working_hours, deadline_last_computed_at,
-		       b.support_type, b.support_partner_name
+		       b.support_type, b.support_partner_name, COALESCE(b.support_partner_names, '[]'::jsonb)
 		FROM bid.bid_workspaces b
 		WHERE b.id = $1
 	`
@@ -473,7 +479,7 @@ func (r *postgresBidRepo) List(ctx context.Context, params domain.ListBidsParams
 		       b.requested_products, b.primary_review, b.alert_note, b.tender_link, b.post_bid, b.doc_shortfall, b.tech_eval,
 		       ` + derivedStatusExpr + ` AS derived_status,
 		       b.calendar_id, b.calculated_72h_deadline, b.deadline_remaining_working_hours, b.deadline_last_computed_at,
-		       b.support_type, b.support_partner_name
+		       b.support_type, b.support_partner_name, COALESCE(b.support_partner_names, '[]'::jsonb)
 		FROM bid.bid_workspaces b
 		LEFT JOIN auth.users u ON b.bid_owner_id = u.id
 		%s
@@ -898,19 +904,31 @@ func (r *postgresBidRepo) Update(ctx context.Context, id string, req *domain.Upd
 			addSet("support_partner_name", *req.SupportPartnerName)
 		}
 	}
+	if req.SupportPartnerNames != nil {
+		namesBytes, _ := json.Marshal(req.SupportPartnerNames)
+		addSet("support_partner_names", namesBytes)
+	}
 	var metaFragments []string
-	if req.SupportType != nil || req.SupportPartnerName != nil {
-		st := "GLOBX"
+	if req.SupportType != nil || req.SupportPartnerName != nil || req.SupportPartnerNames != nil {
+		metaPatch := map[string]interface{}{}
 		if req.SupportType != nil {
-			st = *req.SupportType
+			metaPatch["support_type"] = *req.SupportType
 		}
-		var spn interface{}
 		if req.SupportPartnerName != nil {
-			spn = *req.SupportPartnerName
+			if *req.SupportPartnerName == "" {
+				metaPatch["support_partner_name"] = nil
+			} else {
+				metaPatch["support_partner_name"] = *req.SupportPartnerName
+			}
 		}
-		metaFragments = append(metaFragments, fmt.Sprintf("jsonb_build_object('support_type', $%d::text, 'support_partner_name', $%d::text)", idx, idx+1))
-		args = append(args, st, spn)
-		idx += 2
+		if req.SupportPartnerNames != nil {
+			metaPatch["support_partner_names"] = req.SupportPartnerNames
+		}
+		if patchBytes, err := json.Marshal(metaPatch); err == nil {
+			metaFragments = append(metaFragments, fmt.Sprintf("$%d::jsonb", idx))
+			args = append(args, patchBytes)
+			idx++
+		}
 	}
 
 	if req.ClosingDateHistory != nil {
@@ -1493,6 +1511,7 @@ func scanBidFromRows(rows interface {
 
 func scanBidFields(s scannable) (*domain.BidWorkspace, error) {
 	var b domain.BidWorkspace
+	var supportPartnerNamesRaw []byte
 	err := s.Scan(
 		&b.ID, &b.BidNo, &b.GemBidNo, &b.Title, &b.OrganizationName, &b.DepartmentName,
 		&b.PortalSource, &b.CreationMode, &b.WorkflowStage, &b.BidStatus,
@@ -1526,10 +1545,20 @@ func scanBidFields(s scannable) (*domain.BidWorkspace, error) {
 		&b.RequestedProducts, &b.PrimaryReview, &b.AlertNote, &b.TenderLink, &b.PostBid, &b.DocShortfall, &b.TechEval,
 		&b.DerivedStatus,
 		&b.CalendarID, &b.Calculated72hDeadline, &b.DeadlineRemainingWorkingHours, &b.DeadlineLastComputedAt,
-		&b.SupportType, &b.SupportPartnerName,
+		&b.SupportType, &b.SupportPartnerName, &supportPartnerNamesRaw,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("scan bid: %w", err)
+	}
+	if len(supportPartnerNamesRaw) > 0 {
+		var parsed []string
+		if err := json.Unmarshal(supportPartnerNamesRaw, &parsed); err == nil {
+			for _, p := range parsed {
+				if t := strings.TrimSpace(p); t != "" {
+					b.SupportPartnerNames = append(b.SupportPartnerNames, t)
+				}
+			}
+		}
 	}
 	if len(b.Metadata) > 0 {
 		var meta map[string]interface{}
@@ -1542,11 +1571,27 @@ func scanBidFields(s scannable) (*domain.BidWorkspace, error) {
 				trimmedSt := strings.TrimSpace(st)
 				b.SupportType = &trimmedSt
 			}
+			if len(b.SupportPartnerNames) == 0 {
+				if rawNames, ok := meta["support_partner_names"].([]interface{}); ok {
+					for _, rn := range rawNames {
+						if s, ok := rn.(string); ok && strings.TrimSpace(s) != "" {
+							b.SupportPartnerNames = append(b.SupportPartnerNames, strings.TrimSpace(s))
+						}
+					}
+				}
+			}
 			if spn, ok := meta["support_partner_name"].(string); ok && strings.TrimSpace(spn) != "" && (b.SupportPartnerName == nil || *b.SupportPartnerName == "") {
 				trimmedSpn := strings.TrimSpace(spn)
 				b.SupportPartnerName = &trimmedSpn
 			}
 		}
+	}
+	if len(b.SupportPartnerNames) == 0 && b.SupportPartnerName != nil && strings.TrimSpace(*b.SupportPartnerName) != "" {
+		b.SupportPartnerNames = []string{strings.TrimSpace(*b.SupportPartnerName)}
+	}
+	if (b.SupportPartnerName == nil || strings.TrimSpace(*b.SupportPartnerName) == "") && len(b.SupportPartnerNames) > 0 {
+		joined := strings.Join(b.SupportPartnerNames, ", ")
+		b.SupportPartnerName = &joined
 	}
 	if b.SupportType == nil || *b.SupportType == "" {
 		defaultSupport := "GLOBX"

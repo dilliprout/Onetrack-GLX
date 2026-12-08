@@ -476,10 +476,14 @@ func (s *bidService) CreateBid(ctx context.Context, req *domain.CreateBidRequest
 	if req.SupportType != nil && strings.TrimSpace(*req.SupportType) != "" {
 		supportType = strings.TrimSpace(*req.SupportType)
 	}
+	partnerNames, partnerJoined := resolveSupportInput(supportType, req.SupportPartnerNames, req.SupportPartnerName)
+	if err := validateSupportFields(supportType, partnerNames); err != nil {
+		return nil, err
+	}
 	params.SupportType = &supportType
-	if req.SupportPartnerName != nil && strings.TrimSpace(*req.SupportPartnerName) != "" {
-		trimmed := strings.TrimSpace(*req.SupportPartnerName)
-		params.SupportPartnerName = &trimmed
+	params.SupportPartnerNames = partnerNames
+	if partnerJoined != nil && *partnerJoined != "" {
+		params.SupportPartnerName = partnerJoined
 	}
 	metaMap := map[string]interface{}{}
 	if len(params.Metadata) > 0 {
@@ -488,6 +492,9 @@ func (s *bidService) CreateBid(ctx context.Context, req *domain.CreateBidRequest
 	metaMap["support_type"] = supportType
 	if params.SupportPartnerName != nil {
 		metaMap["support_partner_name"] = *params.SupportPartnerName
+	}
+	if len(params.SupportPartnerNames) > 0 {
+		metaMap["support_partner_names"] = params.SupportPartnerNames
 	}
 	if mb, err := json.Marshal(metaMap); err == nil {
 		params.Metadata = mb
@@ -513,7 +520,7 @@ func (s *bidService) CreateBid(ctx context.Context, req *domain.CreateBidRequest
 
 	// Field Memory: remember every free-text value typed on this tender so
 	// it can be suggested next time. Best-effort — never blocks tender creation.
-	if entries := fieldSuggestionEntries(&req.Title, req.OrganizationName, req.DepartmentName, req.Location, req.PortalSource, req.Category, req.ScopeType, req.EMDBankName, req.EMDBeneficiary, req.EMDPayableAt, req.RequestedProducts); len(entries) > 0 {
+	if entries := fieldSuggestionEntries(&req.Title, req.OrganizationName, req.DepartmentName, req.Location, req.PortalSource, req.Category, req.ScopeType, req.EMDBankName, req.EMDBeneficiary, req.EMDPayableAt, req.RequestedProducts, params.SupportPartnerNames); len(entries) > 0 {
 		_ = s.repo.RecordFieldSuggestions(ctx, entries)
 	}
 
@@ -979,9 +986,15 @@ func (s *bidService) UpdateBid(ctx context.Context, id string, req *domain.Updat
 	if err := validateTenderLink(req.TenderLink); err != nil {
 		return err
 	}
+	if err := normalizeSupportUpdateRequest(req); err != nil {
+		return err
+	}
 	if req.FullEditSubmission && hasAnyRole(actorRoles, "BID_EXECUTIVE") && !hasAnyRole(actorRoles, exemptFromEditApproval...) {
 		bid, err := s.repo.GetByID(ctx, id)
 		if err != nil {
+			return err
+		}
+		if err := validateSupportUpdateAgainstBid(bid, req); err != nil {
 			return err
 		}
 		if bid.ReportingManagerID != nil && strings.TrimSpace(*bid.ReportingManagerID) != "" && *bid.ReportingManagerID != actorID {
@@ -994,6 +1007,9 @@ func (s *bidService) UpdateBid(ctx context.Context, id string, req *domain.Updat
 func (s *bidService) applyUpdate(ctx context.Context, id string, req *domain.UpdateBidRequest, actorID string, actorRoles []string) error {
 	bid, err := s.repo.GetByID(ctx, id)
 	if err != nil {
+		return err
+	}
+	if err := validateSupportUpdateAgainstBid(bid, req); err != nil {
 		return err
 	}
 
@@ -1273,13 +1289,15 @@ func (s *bidService) applyUpdate(ctx context.Context, id string, req *domain.Upd
 	}
 	if req.SupportPartnerName != nil {
 		oldPartner := "—"
-		if bid.SupportPartnerName != nil {
+		if bid.SupportPartnerName != nil && strings.TrimSpace(*bid.SupportPartnerName) != "" {
 			oldPartner = *bid.SupportPartnerName
 		}
-		if *req.SupportPartnerName != oldPartner {
-			if true {
-			changes = append(changes, fmt.Sprintf("Support Partner: '%s' → '%s'", oldPartner, *req.SupportPartnerName))
+		newPartner := "—"
+		if strings.TrimSpace(*req.SupportPartnerName) != "" {
+			newPartner = *req.SupportPartnerName
 		}
+		if newPartner != oldPartner {
+			changes = append(changes, fmt.Sprintf("Support Partner: '%s' → '%s'", oldPartner, newPartner))
 		}
 	}
 
@@ -1515,7 +1533,7 @@ func (s *bidService) applyUpdate(ctx context.Context, id string, req *domain.Upd
 
 	// Field Memory: remember every free-text value typed on this update too —
 	// most Account Name / OEM / EMD bank edits happen here, not on create.
-	if entries := fieldSuggestionEntries(req.Title, req.OrganizationName, req.DepartmentName, req.Location, req.PortalSource, req.Category, req.ScopeType, req.EMDBankName, req.EMDBeneficiary, req.EMDPayableAt, req.RequestedProducts); len(entries) > 0 {
+	if entries := fieldSuggestionEntries(req.Title, req.OrganizationName, req.DepartmentName, req.Location, req.PortalSource, req.Category, req.ScopeType, req.EMDBankName, req.EMDBeneficiary, req.EMDPayableAt, req.RequestedProducts, req.SupportPartnerNames); len(entries) > 0 {
 		_ = s.repo.RecordFieldSuggestions(ctx, entries)
 	}
 
@@ -1812,6 +1830,7 @@ func mergePendingEditRequests(orig, final *domain.UpdateBidRequest) *domain.Upda
 	if final.ScopeType != nil { merged.ScopeType = final.ScopeType }
 	if final.SupportType != nil { merged.SupportType = final.SupportType }
 	if final.SupportPartnerName != nil { merged.SupportPartnerName = final.SupportPartnerName }
+	if final.SupportPartnerNames != nil { merged.SupportPartnerNames = final.SupportPartnerNames }
 	if final.ActivityType != nil { merged.ActivityType = final.ActivityType }
 	if final.ExcelBidStatus != nil { merged.ExcelBidStatus = final.ExcelBidStatus }
 	if final.SubmissionStatus != nil { merged.SubmissionStatus = final.SubmissionStatus }
@@ -2792,7 +2811,8 @@ func buildBidResponse(bid *domain.BidWorkspace, owner *domain.UserSummary, repor
 		Team:                      bid.Team,
 		ScopeType:                 bid.ScopeType,
 		SupportType:               bid.SupportType,
-		SupportPartnerName:        bid.SupportPartnerName,
+		SupportPartnerName:        effectiveSupportPartnerName(bid),
+		SupportPartnerNames:       effectiveSupportPartners(bid),
 		ActivityType:              bid.ActivityType,
 		ExcelBidStatus:            bid.ExcelBidStatus,
 		SubmissionStatus:          bid.SubmissionStatus,
@@ -2930,7 +2950,8 @@ func buildBidListItem(bid *domain.BidWorkspace, owner *domain.UserSummary, accou
 		Team:                      bid.Team,
 		ScopeType:                 bid.ScopeType,
 		SupportType:               bid.SupportType,
-		SupportPartnerName:        bid.SupportPartnerName,
+		SupportPartnerName:        effectiveSupportPartnerName(bid),
+		SupportPartnerNames:       effectiveSupportPartners(bid),
 		BGRate:                    bid.BGRate,
 		ActivityType:              bid.ActivityType,
 		TargetMonthDate:           bid.TargetMonthDate,
@@ -2974,7 +2995,7 @@ func buildBidListItem(bid *domain.BidWorkspace, owner *domain.UserSummary, accou
 // tender save into the {field_key: values} shape RecordFieldSuggestions
 // expects. Shared by CreateBid and UpdateBid so there's exactly one place
 // that decides which fields feed the suggestion memory.
-func fieldSuggestionEntries(title, orgName, deptName, location, portalSource, category, scopeType, emdBankName, emdBeneficiary, emdPayableAt, requestedProducts *string) map[string][]string {
+func fieldSuggestionEntries(title, orgName, deptName, location, portalSource, category, scopeType, emdBankName, emdBeneficiary, emdPayableAt, requestedProducts *string, supportPartnerNames []string) map[string][]string {
 	entries := map[string][]string{}
 	add := func(fieldKey string, v *string) {
 		if v != nil && strings.TrimSpace(*v) != "" {
@@ -2992,6 +3013,10 @@ func fieldSuggestionEntries(title, orgName, deptName, location, portalSource, ca
 	add("emd_beneficiary", emdBeneficiary)
 	add("emd_payable_at", emdPayableAt)
 
+	for _, partner := range cleanSupportPartnerNames(supportPartnerNames) {
+		entries["support_partner_name"] = append(entries["support_partner_name"], partner)
+	}
+
 	if requestedProducts != nil {
 		oems, products := extractProductFields(*requestedProducts)
 		if len(oems) > 0 {
@@ -3002,6 +3027,129 @@ func fieldSuggestionEntries(title, orgName, deptName, location, portalSource, ca
 		}
 	}
 	return entries
+}
+
+func cleanSupportPartnerNames(names []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, n := range names {
+		t := strings.TrimSpace(n)
+		if t == "" {
+			continue
+		}
+		k := strings.ToLower(t)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, t)
+	}
+	return out
+}
+
+func resolveSupportInput(supportType string, partnerNames []string, partnerName *string) ([]string, *string) {
+	if supportType == "GLOBX" {
+		empty := ""
+		return []string{}, &empty
+	}
+	if partnerNames != nil {
+		cleaned := cleanSupportPartnerNames(partnerNames)
+		joined := strings.Join(cleaned, ", ")
+		return cleaned, &joined
+	}
+	if partnerName != nil {
+		trimmed := strings.TrimSpace(*partnerName)
+		if trimmed == "" {
+			empty := ""
+			return []string{}, &empty
+		}
+		return []string{trimmed}, &trimmed
+	}
+	return nil, nil
+}
+
+func validateSupportFields(supportType string, names []string) error {
+	switch supportType {
+	case "", "GLOBX":
+		return nil
+	case "IN_SUPPORT", "OUT_SUPPORT":
+		if len(names) == 0 {
+			return fmt.Errorf("%w: at least one supporting partner organization is required", domain.ErrValidation)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: invalid support_type %q", domain.ErrValidation, supportType)
+	}
+}
+
+func normalizeSupportUpdateRequest(req *domain.UpdateBidRequest) error {
+	if req.SupportType != nil {
+		trimmed := strings.TrimSpace(*req.SupportType)
+		if trimmed == "" {
+			trimmed = "GLOBX"
+		}
+		req.SupportType = &trimmed
+	}
+	if req.SupportType == nil && req.SupportPartnerNames == nil && req.SupportPartnerName == nil {
+		return nil
+	}
+	st := ""
+	if req.SupportType != nil {
+		st = *req.SupportType
+	}
+	names, joined := resolveSupportInput(st, req.SupportPartnerNames, req.SupportPartnerName)
+	if names != nil {
+		req.SupportPartnerNames = names
+	}
+	if joined != nil {
+		req.SupportPartnerName = joined
+	}
+	return nil
+}
+
+func validateSupportUpdateAgainstBid(bid *domain.BidWorkspace, req *domain.UpdateBidRequest) error {
+	if req.SupportType == nil && req.SupportPartnerNames == nil && req.SupportPartnerName == nil {
+		return nil
+	}
+	effectiveType := "GLOBX"
+	if bid.SupportType != nil && strings.TrimSpace(*bid.SupportType) != "" {
+		effectiveType = strings.TrimSpace(*bid.SupportType)
+	}
+	if req.SupportType != nil {
+		effectiveType = *req.SupportType
+	}
+	effectivePartners := effectiveSupportPartners(bid)
+	if req.SupportPartnerNames != nil {
+		effectivePartners = req.SupportPartnerNames
+	}
+	return validateSupportFields(effectiveType, effectivePartners)
+}
+
+func effectiveSupportPartners(bid *domain.BidWorkspace) []string {
+	if bid == nil {
+		return nil
+	}
+	if len(bid.SupportPartnerNames) > 0 {
+		return bid.SupportPartnerNames
+	}
+	if bid.SupportPartnerName != nil && strings.TrimSpace(*bid.SupportPartnerName) != "" {
+		return []string{strings.TrimSpace(*bid.SupportPartnerName)}
+	}
+	return nil
+}
+
+func effectiveSupportPartnerName(bid *domain.BidWorkspace) *string {
+	if bid == nil {
+		return nil
+	}
+	if bid.SupportPartnerName != nil && strings.TrimSpace(*bid.SupportPartnerName) != "" {
+		return bid.SupportPartnerName
+	}
+	if len(bid.SupportPartnerNames) > 0 {
+		joined := strings.Join(bid.SupportPartnerNames, ", ")
+		return &joined
+	}
+	return nil
 }
 
 // extractProductFields pulls the "oem" and "product" values out of each row

@@ -10,6 +10,7 @@ import {
   Send, Upload, Hourglass, Ban, ArrowRight, Layers, Lock, Check, Sparkles, AlertTriangle, UserCheck, RefreshCw, ExternalLink, Printer, Contact, MessagesSquare
 } from 'lucide-react'
 import { isHttpUrl } from '../../lib/tenderSpec'
+import { getSupportPartners, formatSupportPartners } from '../../lib/supportPartners'
 import { TenderPrintSheet } from './TenderPrintSheet'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -2839,14 +2840,14 @@ export function TenderDetailPage({ bidId: propBidId, onBack: propOnBack }) {
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800 shadow-sm">
                   <span className="size-2 rounded-full bg-indigo-500 animate-pulse" />
                   <span>📥 In-Support:</span>
-                  <span className="font-bold underline decoration-indigo-400">{bid.support_partner_name || "Partner"}</span>
+                  <span className="font-bold underline decoration-indigo-400">{formatSupportPartners(bid, 'Partner')}</span>
                 </span>
               )}
               {bid.support_type === 'OUT_SUPPORT' && (
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800 shadow-sm">
                   <span className="size-2 rounded-full bg-purple-500 animate-pulse" />
                   <span>📤 Out-Support:</span>
-                  <span className="font-bold underline decoration-purple-400">{bid.support_partner_name || "Partner"}</span>
+                  <span className="font-bold underline decoration-purple-400">{formatSupportPartners(bid, 'Partner')}</span>
                 </span>
               )}
               {bid.support_type === 'GLOBX' && (
@@ -3217,11 +3218,22 @@ export function TenderDetailPage({ bidId: propBidId, onBack: propOnBack }) {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 text-xs">
                     <div className="bg-background/80 dark:bg-background/40 p-2.5 rounded-lg border border-border/50">
-                      <span className="text-muted-foreground block text-[11px]">Supporting Partner Organization</span>
-                      <span className="font-semibold text-sm text-foreground flex items-center gap-1.5 mt-0.5">
-                        <Building2 className="size-3.5 text-primary" />
-                        {bid.support_partner_name || 'Not Specified'}
+                      <span className="text-muted-foreground block text-[11px]">
+                        {getSupportPartners(bid).length > 1 ? 'Supporting Partner Organizations' : 'Supporting Partner Organization'}
                       </span>
+                      <div className="flex flex-wrap gap-1.5 mt-1">
+                        {getSupportPartners(bid).length > 0 ? getSupportPartners(bid).map((partner, idx) => (
+                          <span key={idx} className="inline-flex items-center gap-1 font-semibold text-xs text-foreground bg-muted/60 px-2 py-0.5 rounded-md border border-border/60">
+                            <Building2 className="size-3 text-primary shrink-0" />
+                            {partner}
+                          </span>
+                        )) : (
+                          <span className="font-semibold text-sm text-foreground flex items-center gap-1.5">
+                            <Building2 className="size-3.5 text-primary" />
+                            Not Specified
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="bg-background/80 dark:bg-background/40 p-2.5 rounded-lg border border-border/50">
                       <span className="text-muted-foreground block text-[11px]">Bid Scope & Flow Direction</span>
@@ -3263,7 +3275,7 @@ export function TenderDetailPage({ bidId: propBidId, onBack: propOnBack }) {
                       ) : 'Not Specified'],
                       ['Scope Type', bid.scope_type || 'Not Specified'],
                       ['Bid Support', bid.support_type === 'IN_SUPPORT' ? 'In-Support (Taking Support)' : bid.support_type === 'OUT_SUPPORT' ? 'Out-Support (Providing Support)' : 'GLOBX (Own Bid)'],
-                      ...(bid.support_partner_name ? [['Supporting Partner', bid.support_partner_name]] : []),
+                      ...(getSupportPartners(bid).length > 0 ? [[getSupportPartners(bid).length > 1 ? 'Supporting Partners' : 'Supporting Partner', formatSupportPartners(bid)]] : []),
                       ['Bid Scope Type', bid.bid_type || 'CUSTOM_BID'],
                       ['Quantity', bid.quantity ?? 'Not Specified'],
                     ]} />

@@ -648,6 +648,9 @@ A **bid workspace** (tender) moves through 11 workflow stages from Discovery to 
 | `bid_type` | string | `BID` or `BID_TO_RA` |
 | `category` | string | category / scope group |
 | `scope_type` | string | e.g. `Supply`, `Implementation`, `Support` |
+| `support_type` | string | `GLOBX` (default), `IN_SUPPORT`, or `OUT_SUPPORT` |
+| `support_partner_names` | string[] | supporting / partner organization names (required for `IN_SUPPORT` / `OUT_SUPPORT`) |
+| `support_partner_name` | string | comma-joined summary of `support_partner_names` (legacy single-string callers also accepted) |
 | `quantity` | int | |
 | `estimated_value` | number | ₹ |
 | `start_date` / `opening_date` | RFC 3339 | either name accepted |
@@ -797,7 +800,7 @@ Also accepted (used by imports / legacy clients): `gem_bid_type`, `our_rank`, `e
 |---|---|
 | Identity | `id`, `title`, `gem_bid_no`, `bid_no`, `organization_name`, `department_name`, `location`, `portal_source`, `creation_mode`, `is_imported` |
 | Lifecycle | `workflow_stage`, `bid_status`, `derived_status`, `bid_outcome`, `outcome_reason`, `qualification_status`, `result_date`, `archived_at`, `days_remaining` |
-| Classification | `category`, `scope_type`, `bid_type`, `gem_bid_type`, `quantity`, `our_rank`, `high_level_scope` |
+| Classification | `category`, `scope_type`, `support_type`, `support_partner_names`, `support_partner_name`, `bid_type`, `gem_bid_type`, `quantity`, `our_rank`, `high_level_scope` |
 | Dates | `start_date`, `end_date`, `opening_date`, `closing_date`, `duration_months`, `target_month_date` |
 | Money | `estimated_value`, `final_bid_value`, `quoted_price`, `l1_price`, `gem_submission_price`, `final_price`, `price_difference`, `price_difference_pct`, `l1_company_name` |
 | EMD | `emd_amount`, `emd_type`, `emd_exempted`, `emd_not_applicable`, `emd_exemption_type(s)`, `emd_exemption_reason`, `emd_bank_name`, `emd_account_number`, `emd_ifsc_code`, `emd_branch`, `emd_beneficiary`, `emd_payable_at`, `emd_ready`, `emd_ready_date`, `emd_returned`, `emd_returned_date`, `emd_remarks`, `finance_alerted` |

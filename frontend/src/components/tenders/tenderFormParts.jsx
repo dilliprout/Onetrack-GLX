@@ -522,3 +522,89 @@ export function EmdBgSection({
     </div>
   );
 }
+
+// Shared multi-organization input for supporting bidders / partner organizations
+// (used by both AddTenderPage and EditTenderDialog when support_type is
+// IN_SUPPORT or OUT_SUPPORT).
+export function SupportPartnersField({
+  supportType,
+  partners,
+  onChange,
+  error,
+  compact = false,
+}) {
+  if (supportType !== "IN_SUPPORT" && supportType !== "OUT_SUPPORT") return null;
+
+  const rows = Array.isArray(partners) && partners.length > 0 ? partners : [""];
+  const isIn = supportType === "IN_SUPPORT";
+  const label = isIn
+    ? "Supporting Partner(s) / Bidders (Taking Support From)"
+    : "Partner Organization(s) (Providing Support To)";
+  const tooltip = isIn
+    ? "Add one or more supporting bidder organizations through whom we intend to participate."
+    : "Add one or more partner organizations to whom we are providing support.";
+
+  const updateAt = (idx, value) => {
+    const next = [...rows];
+    next[idx] = value;
+    onChange(next);
+  };
+
+  const addRow = () => {
+    onChange([...rows, ""]);
+  };
+
+  const removeAt = (idx) => {
+    if (rows.length <= 1) return;
+    onChange(rows.filter((_, i) => i !== idx));
+  };
+
+  return (
+    <Field label={label} tooltip={tooltip} error={error} required>
+      <div className="space-y-2">
+        {rows.map((val, idx) => (
+          <div key={idx} className="flex items-center gap-2">
+            {rows.length > 1 && (
+              <span className="text-[11px] font-mono text-muted-foreground w-5 shrink-0 text-right">
+                {idx + 1}.
+              </span>
+            )}
+            <div className="flex-1">
+              <FieldMemoryInput
+                fieldKey="support_partner_name"
+                value={val}
+                onChange={(v) => updateAt(idx, v)}
+                placeholder="e.g. Bharat Electronics Ltd, Cisco, etc."
+                aria-label={`Supporting organization ${idx + 1}`}
+                className={`${compact ? "h-8 text-sm" : inputCls(error && idx === 0)} ${
+                  error && !val.trim() ? "border-destructive focus-visible:ring-destructive/30" : ""
+                }`}
+              />
+            </div>
+            {rows.length > 1 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => removeAt(idx)}
+                aria-label={`Remove supporting organization ${idx + 1}`}
+                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            )}
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={addRow}
+          className="h-7 text-xs gap-1"
+        >
+          <Plus className="size-3" /> Add Another Organization
+        </Button>
+      </div>
+    </Field>
+  );
+}
