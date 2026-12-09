@@ -2928,7 +2928,7 @@ export function Stage4Workspace({ bid, onRefresh }) {
         total: pricingData.requestedGrandTotal,
       })
     }
-    ;(pricingData.reminders || []).forEach(r => {
+    ; (pricingData.reminders || []).forEach(r => {
       items.push({
         action: 'REMINDER',
         by: r.sentBy || 'Requester',
@@ -3249,13 +3249,12 @@ export function Stage4Workspace({ bid, onRefresh }) {
                             <tr key={i} className="hover:bg-muted/20 transition-colors">
                               <td className="px-3 py-2 text-center text-muted-foreground font-mono text-[11px]">{i + 1}</td>
                               <td className="px-3 py-2">
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
-                                  isAppr
-                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
-                                    : isRem
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${isAppr
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                                  : isRem
                                     ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
                                     : 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800'
-                                }`}>
+                                  }`}>
                                   {isAppr ? '✓ Approved' : isRem ? '🔔 Reminder' : '↗ Approval Requested'}
                                 </span>
                               </td>
@@ -3562,8 +3561,8 @@ export function Stage4Workspace({ bid, onRefresh }) {
                       col.tone === 'blue'
                         ? 'bg-sky-50/90 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200'
                         : col.tone === 'peach'
-                        ? 'bg-amber-50/90 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
-                        : 'bg-muted/60 text-muted-foreground'
+                          ? 'bg-amber-50/90 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                          : 'bg-muted/60 text-muted-foreground'
                     const alignCls = col.align === 'center' ? 'text-center' : col.align === 'right' ? 'text-right' : 'text-left'
                     return (
                       <th key={col.key} className={`border border-border p-2 font-bold text-[10px] tracking-wide ${alignCls} ${toneCls}`}>
@@ -3653,22 +3652,22 @@ export function Stage4Workspace({ bid, onRefresh }) {
           {/* Quick Metrics Summary Cards — shown below the table so the row-by-row breakdown reads first */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <div className="p-3 rounded-lg border border-border bg-muted/20">
-              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Base Purchase Cost</div>
+              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Unit Purchase Price (W/O GST)</div>
               <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtMoneyFull(l1Calculations.grandBaseCost)}</div>
               <div className="text-[10px] text-muted-foreground mt-0.5">L1: {l1Quote.distName}</div>
             </div>
             <div className="p-3 rounded-lg border border-border bg-muted/20">
-              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Selling (Excl. GST)</div>
+              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Total Purchase Price (W/O GST)</div>
               <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtMoneyFull(l1Calculations.grandSellingExclGst)}</div>
               <div className="text-[10px] text-muted-foreground mt-0.5">Base + Profit Margin</div>
             </div>
             <div className="p-3 rounded-lg border border-border bg-muted/20">
-              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">GST Tax Component</div>
+              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">GLOBX Unit Price (W/O GST)</div>
               <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtMoneyFull(l1Calculations.grandGstAmount)}</div>
               <div className="text-[10px] text-muted-foreground mt-0.5">Standard 18% Output</div>
             </div>
             <div className="p-3 rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30">
-              <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider">GlobX Total (incl. GST)</div>
+              <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider">GlobX Total Price(W/O GST)</div>
               <div className="text-base font-extrabold font-mono text-indigo-700 dark:text-indigo-300 mt-0.5">{fmtMoneyFull(l1Calculations.grandGlobxTotal)}</div>
               <div className="text-[10px] font-semibold text-indigo-600/80 dark:text-indigo-400 mt-0.5">
                 {l1Calculations.buybackValue > 0 ? `After buyback of ${fmtMoneyFull(l1Calculations.buybackValue)} — Final Quoted Bid Value` : 'Final Quoted Bid Value'}
@@ -5031,7 +5030,7 @@ export function Stage10Workspace({ bid, onRefresh }) {
       if (log) logStageInteraction(bid.id, 'TECHNICAL_EVALUATION', log)
       if (notify) {
         ;[...new Set(notify.ids)].filter(id => id && id !== currentUser?.id).forEach(id =>
-          createAlert({ user_id: id, bid_id: bid.id, created_by: currentUser?.id, type: notify.type, link: stageLink(bid.id, 'TECHNICAL_EVALUATION'), title: notify.title, message: notify.html }).catch(() => {}))
+          createAlert({ user_id: id, bid_id: bid.id, created_by: currentUser?.id, type: notify.type, link: stageLink(bid.id, 'TECHNICAL_EVALUATION'), title: notify.title, message: notify.html }).catch(() => { }))
       }
       // Wait for the reload so a quick second action starts from what was just saved, not a stale copy.
       await onRefresh()
@@ -5046,8 +5045,10 @@ export function Stage10Workspace({ bid, onRefresh }) {
     if (await saveShortfall(next, {
       ok: 'Document shortfall recorded',
       log: `Technical evaluation: the customer asked for ${r.docs.length} document(s) by ${fmtDateTime(r.deadline)} (shortfall round ${r.n}): ${names}`,
-      notify: { ids: team(), type: 'ACTION_REQUIRED', title: `Document shortfall: ${bid.title}`,
-        html: `<p>The customer asked for missing documents on <strong>${escHtml(bid.title)}</strong>, due ${escHtml(fmtDateTime(r.deadline))}: ${escHtml(names)}. Open the Technical Evaluation stage to add them.</p>` },
+      notify: {
+        ids: team(), type: 'ACTION_REQUIRED', title: `Document shortfall: ${bid.title}`,
+        html: `<p>The customer asked for missing documents on <strong>${escHtml(bid.title)}</strong>, due ${escHtml(fmtDateTime(r.deadline))}: ${escHtml(names)}. Open the Technical Evaluation stage to add them.</p>`
+      },
     })) setShowRaise(false)
   }
 
@@ -5718,7 +5719,7 @@ export function Stage12Workspace({ bid, onRefresh }) {
                     className={`flex items-start gap-2.5 p-2.5 rounded-lg border transition-colors cursor-pointer ${emdReturned
                       ? 'border-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
                       : 'border-border bg-card hover:border-primary/50 hover:bg-muted/30'
-                    }`}
+                      }`}
                   >
                     <input
                       type="checkbox"
@@ -5897,7 +5898,7 @@ export function EmdReturnWorkspace({ bid, onRefresh }) {
           className={`flex items-start gap-2.5 p-2.5 rounded-lg border transition-colors cursor-pointer text-xs ${emdReturned
             ? 'border-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
             : 'border-border bg-card hover:border-primary/50 hover:bg-muted/30'
-          }`}
+            }`}
         >
           <input
             type="checkbox"
@@ -6050,8 +6051,8 @@ export function DynamicStageWorkspace({ bid, selectedStage, onRefresh }) {
             {awaitingOpen
               ? 'Technical Evaluation has not been opened yet. Choose its date and add a remark to open it.'
               : gatedByPrimaryReview
-              ? 'This section opens once the Account Manager completes Primary Review (Go decision).'
-              : `Strict enterprise stage-gating is active. All preceding stage sections (Stages 1 through ${stageIdx}) must be completed before Stage ${stageIdx + 1} can be accessed.`}
+                ? 'This section opens once the Account Manager completes Primary Review (Go decision).'
+                : `Strict enterprise stage-gating is active. All preceding stage sections (Stages 1 through ${stageIdx}) must be completed before Stage ${stageIdx + 1} can be accessed.`}
           </p>
         </div>
         <div className="pt-2">
