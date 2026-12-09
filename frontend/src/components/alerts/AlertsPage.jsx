@@ -178,6 +178,20 @@ export function AlertsPage() {
                         <span className="size-2 rounded-full bg-primary" title="Unread notification" />
                       )}
                     </div>
+                    {(alert.bid_number || alert.account_name) && (
+                      <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
+                        {alert.bid_number && (
+                          <span className="inline-flex items-center gap-1 rounded bg-muted/70 px-2 py-0.5 font-mono text-[11px] text-foreground">
+                            Bid No: {alert.bid_number}
+                          </span>
+                        )}
+                        {alert.account_name && (
+                          <span className="inline-flex items-center gap-1 rounded bg-muted/70 px-2 py-0.5 text-[11px] text-foreground">
+                            Account: {alert.account_name}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {/* The body below is a snapshot from when the alert was
                         sent — say so once its tender has left the pipeline,
                         or stale pricing/margin figures read as current. */}

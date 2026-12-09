@@ -33,6 +33,20 @@ func (r *postgresAlertRepo) CreateAlert(ctx context.Context, alert *domain.Alert
 	).Scan(&alert.ID, &alert.CreatedAt)
 }
 
+func (r *postgresAlertRepo) GetBidContext(ctx context.Context, bidID string) (string, string, error) {
+	var bidNumber, accountName string
+	err := r.pool.QueryRow(ctx, `
+		SELECT COALESCE(NULLIF(BTRIM(gem_bid_no), ''), NULLIF(BTRIM(bid_no), ''), ''),
+		       COALESCE(NULLIF(BTRIM(organization_name), ''), '')
+		FROM bid.bid_workspaces
+		WHERE id = $1
+	`, bidID).Scan(&bidNumber, &accountName)
+	if err != nil {
+		return "", "", err
+	}
+	return bidNumber, accountName, nil
+}
+
 func (r *postgresAlertRepo) GetUserAlerts(ctx context.Context, userID string, userRoles []string) ([]domain.Alert, error) {
 	query := `
 		SELECT a.id, a.user_id, a.target_role, a.bid_id, a.type, a.title, a.message, COALESCE(a.link, ''), a.is_read, a.created_at,
@@ -40,7 +54,9 @@ func (r *postgresAlertRepo) GetUserAlerts(ctx context.Context, userID string, us
 		           WHEN b.bid_status = 'CANCELLED' OR b.workflow_stage = 'CANCELLED' OR b.bid_outcome = 'CANCELLED' THEN 'CANCELLED'
 		           WHEN b.bid_status = 'CLOSED' THEN 'CLOSED'
 		           ELSE ''
-		       END
+		       END,
+		       COALESCE(NULLIF(BTRIM(b.gem_bid_no), ''), NULLIF(BTRIM(b.bid_no), ''), ''),
+		       COALESCE(NULLIF(BTRIM(b.organization_name), ''), '')
 		FROM public.alerts a
 		LEFT JOIN bid.bid_workspaces b ON b.id = a.bid_id
 		WHERE a.user_id = $1 OR a.target_role = ANY($2) OR a.target_role = 'ALL'
@@ -56,7 +72,7 @@ func (r *postgresAlertRepo) GetUserAlerts(ctx context.Context, userID string, us
 	var alerts []domain.Alert
 	for rows.Next() {
 		var a domain.Alert
-		if err := rows.Scan(&a.ID, &a.UserID, &a.TargetRole, &a.BidID, &a.Type, &a.Title, &a.Message, &a.Link, &a.IsRead, &a.CreatedAt, &a.BidState); err != nil {
+		if err := rows.Scan(&a.ID, &a.UserID, &a.TargetRole, &a.BidID, &a.Type, &a.Title, &a.Message, &a.Link, &a.IsRead, &a.CreatedAt, &a.BidState, &a.BidNumber, &a.AccountName); err != nil {
 			return nil, fmt.Errorf("failed to scan alert: %w", err)
 		}
 		alerts = append(alerts, a)

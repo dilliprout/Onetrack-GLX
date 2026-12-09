@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -216,6 +217,7 @@ func detailsHTML(l *domain.Lead) string {
 	}
 	rows := [][2]string{
 		{"Account", l.AccountName},
+		{"Bid Number", leadBidNumber(l)},
 		{"Tender Title", str(l.Title)},
 		{"Type", kind + ", " + strings.ToLower(l.PublishStatus)},
 		{"Department", str(l.DepartmentName)},
@@ -240,6 +242,23 @@ func detailsHTML(l *domain.Lead) string {
 	return b.String()
 }
 
+func leadBidNumber(l *domain.Lead) string {
+	if l == nil || len(l.PublishedDetails) == 0 {
+		return ""
+	}
+	var pub struct {
+		GemBidNo string `json:"gem_bid_no"`
+		BidNo    string `json:"bid_no"`
+	}
+	if err := json.Unmarshal(l.PublishedDetails, &pub); err != nil {
+		return ""
+	}
+	if v := strings.TrimSpace(pub.GemBidNo); v != "" {
+		return v
+	}
+	return strings.TrimSpace(pub.BidNo)
+}
+
 // notify sends one alert to each distinct recipient, skipping the person
 // who just acted (they don't need telling) and empty ids.
 func (h *LeadHandler) notify(l *domain.Lead, actorID, alertType, title, lead string, recipients ...string) {
@@ -247,6 +266,7 @@ func (h *LeadHandler) notify(l *domain.Lead, actorID, alertType, title, lead str
 		return
 	}
 	message := "<p>" + lead + "</p>" + detailsHTML(l)
+	bidNo := leadBidNumber(l)
 	seen := map[string]bool{actorID: true, "": true}
 	for _, id := range recipients {
 		if seen[id] {
@@ -258,6 +278,7 @@ func (h *LeadHandler) notify(l *domain.Lead, actorID, alertType, title, lead str
 		_ = h.alerts.CreateAlert(context.Background(), &alertDomain.Alert{
 			UserID: &to, CreatedBy: &actor, Type: alertType,
 			Title: title, Message: message, Link: "/dashboard/leads/" + l.ID,
+			BidNumber: bidNo, AccountName: l.AccountName,
 		})
 	}
 }

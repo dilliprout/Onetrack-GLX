@@ -23,7 +23,9 @@ type Alert struct {
 	// BidState is CANCELLED or CLOSED when the alert's tender has since left
 	// the pipeline (read-only, set by GetUserAlerts) — the alert body is a
 	// snapshot from when it was sent, so the inbox flags it as no longer live.
-	BidState string `json:"bid_state,omitempty"`
+	BidState    string `json:"bid_state,omitempty"`
+	BidNumber   string `json:"bid_number,omitempty"`
+	AccountName string `json:"account_name,omitempty"`
 }
 
 // TenderLink, StageLink and ApprovalLink build the deep links alerts carry —
@@ -57,6 +59,12 @@ type AlertRepository interface {
 	MarkAsRead(ctx context.Context, alertID string, userID string) error
 	MarkAllAsRead(ctx context.Context, userID string, userRoles []string) error
 	DeleteAlert(ctx context.Context, alertID string, userID string, userRoles []string) error
+}
+
+// BidContextProvider is optionally implemented by AlertRepository backends
+// that can resolve a tender's Bid Number and Account Name for outgoing emails.
+type BidContextProvider interface {
+	GetBidContext(ctx context.Context, bidID string) (bidNumber string, accountName string, err error)
 }
 
 type AlertService interface {

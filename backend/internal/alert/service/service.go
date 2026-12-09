@@ -128,36 +128,101 @@ func (s *alertService) dispatchAlertEmails(ctx context.Context, alert *domain.Al
 			}
 		}
 
-		formattedMessage := alert.Message
-		if !strings.Contains(formattedMessage, "<table") && !strings.Contains(formattedMessage, "<div") && !strings.Contains(formattedMessage, "<p") {
-			formattedMessage = strings.ReplaceAll(formattedMessage, "\n", "<br/>")
-		}
+		subject, htmlBody := s.buildAlertEmail(ctx, alert, roleDisplay)
+		_ = s.emailSvc.SendEmail(recipients, subject, htmlBody)
+	}
+}
 
-		openButton := ""
-		if s.appBaseURL != "" && alert.Link != "" {
-			openButton = fmt.Sprintf(`<div style="margin: 20px 0 4px 0;"><a href="%s" style="display: inline-block; background-color: #4f46e5; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 600; padding: 10px 18px; border-radius: 8px;">Open in OneTrack &rarr;</a></div>`, html.EscapeString(s.appBaseURL+alert.Link))
+func (s *alertService) resolveAlertBidContext(ctx context.Context, alert *domain.Alert) (string, string) {
+	if alert == nil {
+		return "", ""
+	}
+	bidNumber := strings.TrimSpace(alert.BidNumber)
+	accountName := strings.TrimSpace(alert.AccountName)
+	if (bidNumber == "" || accountName == "") && alert.BidID != nil && strings.TrimSpace(*alert.BidID) != "" {
+		if provider, ok := s.repo.(domain.BidContextProvider); ok {
+			if bNo, acct, err := provider.GetBidContext(ctx, strings.TrimSpace(*alert.BidID)); err == nil {
+				if bidNumber == "" {
+					bidNumber = strings.TrimSpace(bNo)
+				}
+				if accountName == "" {
+					accountName = strings.TrimSpace(acct)
+				}
+			}
 		}
+	}
+	return bidNumber, accountName
+}
 
-		htmlBody := fmt.Sprintf(`
-			<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 24px; color: #1e293b; max-width: 740px; margin: auto; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
-				<div style="background: linear-gradient(135deg, #4f46e5 0%%, #6366f1 100%%); padding: 16px 24px; border-radius: 8px; color: #ffffff;">
-					<h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em;">OneTrack Alert: %s</h2>
-				</div>
-				<div style="padding: 20px 4px 16px 4px;">
-					<div style="font-size: 14px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">%s</div>
-					%s
-					<div style="display: inline-block; background-color: #f1f5f9; border-radius: 6px; padding: 6px 12px; margin-top: 12px;">
-						<span style="font-size: 12px; color: #64748b; font-weight: 500;">Target Role / Recipient: <strong style="color: #0f172a;">%s</strong></span>
-					</div>
-				</div>
-				<div style="border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 16px; font-size: 12px; color: #94a3b8; text-align: center;">
-					This is an automated system notification from OneTrack Enterprise Tender Management System.
+func formatAlertEmailSubject(alertTitle, bidNumber, accountName string) string {
+	lowerTitle := strings.ToLower(alertTitle)
+	var tags []string
+	if bidNumber != "" && !strings.Contains(lowerTitle, strings.ToLower(bidNumber)) {
+		tags = append(tags, bidNumber)
+	}
+	if accountName != "" && !strings.Contains(lowerTitle, strings.ToLower(accountName)) {
+		tags = append(tags, accountName)
+	}
+	if len(tags) == 0 {
+		return fmt.Sprintf("[OneTrack Alert] %s", alertTitle)
+	}
+	return fmt.Sprintf("[OneTrack Alert] [%s] %s", strings.Join(tags, " | "), alertTitle)
+}
+
+func renderBidContextBanner(hasBidID bool, bidNumber, accountName string) string {
+	if !hasBidID && bidNumber == "" && accountName == "" {
+		return ""
+	}
+	bidNoDisplay := bidNumber
+	if bidNoDisplay == "" {
+		bidNoDisplay = "N/A"
+	}
+	accountDisplay := accountName
+	if accountDisplay == "" {
+		accountDisplay = "N/A"
+	}
+	return fmt.Sprintf(`
+		<div style="margin: 0 0 16px 0; padding: 10px 14px; border-radius: 8px; background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #4f46e5; font-size: 13px; color: #334155;">
+			<span style="display: inline-block; margin-right: 18px;"><span style="color: #64748b;">Bid Number:</span> <strong style="color: #0f172a;">%s</strong></span>
+			<span style="display: inline-block;"><span style="color: #64748b;">Account Name:</span> <strong style="color: #0f172a;">%s</strong></span>
+		</div>`, html.EscapeString(bidNoDisplay), html.EscapeString(accountDisplay))
+}
+
+func (s *alertService) buildAlertEmail(ctx context.Context, alert *domain.Alert, roleDisplay string) (string, string) {
+	bidNumber, accountName := s.resolveAlertBidContext(ctx, alert)
+	hasBidID := alert.BidID != nil && strings.TrimSpace(*alert.BidID) != ""
+	bidBanner := renderBidContextBanner(hasBidID, bidNumber, accountName)
+
+	formattedMessage := alert.Message
+	if !strings.Contains(formattedMessage, "<table") && !strings.Contains(formattedMessage, "<div") && !strings.Contains(formattedMessage, "<p") {
+		formattedMessage = strings.ReplaceAll(formattedMessage, "\n", "<br/>")
+	}
+
+	openButton := ""
+	if s.appBaseURL != "" && alert.Link != "" {
+		openButton = fmt.Sprintf(`<div style="margin: 20px 0 4px 0;"><a href="%s" style="display: inline-block; background-color: #4f46e5; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 600; padding: 10px 18px; border-radius: 8px;">Open in OneTrack &rarr;</a></div>`, html.EscapeString(s.appBaseURL+alert.Link))
+	}
+
+	htmlBody := fmt.Sprintf(`
+		<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 24px; color: #1e293b; max-width: 740px; margin: auto; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+			<div style="background: linear-gradient(135deg, #4f46e5 0%%, #6366f1 100%%); padding: 16px 24px; border-radius: 8px; color: #ffffff;">
+				<h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.02em;">OneTrack Alert: %s</h2>
+			</div>
+			<div style="padding: 20px 4px 16px 4px;">
+				%s
+				<div style="font-size: 14px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">%s</div>
+				%s
+				<div style="display: inline-block; background-color: #f1f5f9; border-radius: 6px; padding: 6px 12px; margin-top: 12px;">
+					<span style="font-size: 12px; color: #64748b; font-weight: 500;">Target Role / Recipient: <strong style="color: #0f172a;">%s</strong></span>
 				</div>
 			</div>
-		`, alert.Title, formattedMessage, openButton, roleDisplay)
+			<div style="border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 16px; font-size: 12px; color: #94a3b8; text-align: center;">
+				This is an automated system notification from OneTrack Enterprise Tender Management System.
+			</div>
+		</div>
+	`, html.EscapeString(alert.Title), bidBanner, formattedMessage, openButton, html.EscapeString(roleDisplay))
 
-		_ = s.emailSvc.SendEmail(recipients, fmt.Sprintf("[OneTrack Alert] %s", alert.Title), htmlBody)
-	}
+	return formatAlertEmailSubject(alert.Title, bidNumber, accountName), htmlBody
 }
 
 func (s *alertService) GetUserAlerts(ctx context.Context, userID string, userRoles []string) ([]domain.Alert, error) {
