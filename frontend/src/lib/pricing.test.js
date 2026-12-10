@@ -1,7 +1,7 @@
 // Run: node --test frontend/src/lib/pricing.test.js
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PRICING_TABLE_COLUMNS, fmtPricingMoney, computeL1PricingSummary } from './pricing.js'
+import { PRICING_TABLE_COLUMNS, fmtPricingMoney, computeL1PricingSummary, getCommercialSummaryMetrics } from './pricing.js'
 
 test('pricing table columns match the requested 10-column order and headers', () => {
   assert.deepEqual(
@@ -94,8 +94,53 @@ test('computeL1PricingSummary applies 0% margin cleanly and deducts buyback from
   assert.equal(l1Calculations.grandGlobxTotal, 2000)
 })
 
-test('fmtPricingMoney formats with 2 decimals and Indian grouping', () => {
+test('fmtPricingMoney formats with 2 decimals, Indian grouping, and leading minus sign', () => {
   assert.equal(fmtPricingMoney(0), '₹0.00')
+  assert.equal(fmtPricingMoney(40000), '₹40,000.00')
   assert.equal(fmtPricingMoney(123456.5), '₹1,23,456.50')
+  assert.equal(fmtPricingMoney(-1250), '-₹1,250.00')
+  assert.equal(fmtPricingMoney(-8893.5), '-₹8,893.50')
   assert.equal(fmtPricingMoney(null), '—')
+})
+
+test('getCommercialSummaryMetrics computes exact W/O GST cards for 1-item and multi-item L1 quotes', () => {
+  // Single-item check
+  const single = computeL1PricingSummary({
+    marginPct: 8,
+    quotes: [{ id: 1, distName: 'TDM', items: [{ desc: 'Laptop', qty: 12, basicPrice: 40000 }] }],
+    buyback: { enabled: false, items: [] },
+  })
+  const m1 = getCommercialSummaryMetrics(single.l1Calculations)
+  assert.equal(m1.unitPurchasePriceExclGst, 40000)
+  assert.equal(m1.totalPurchasePriceExclGst, 480000)
+  assert.equal(m1.globxUnitPriceExclGst, 43200)
+  assert.equal(m1.globxTotalPriceExclGst, 518400)
+  assert.equal(m1.netProfitLoss, 38400)
+
+  // Multi-item check matching 2-row tender (ms 365 + adobe firefly @ 2.45%)
+  const multi = computeL1PricingSummary({
+    marginPct: 2.45,
+    quotes: [
+      {
+        id: 2,
+        distName: 'redton',
+        items: [
+          { desc: 'ms 365', qty: 11, basicPrice: 21000 },
+          { desc: 'adobe firefly', qty: 11, basicPrice: 12000 },
+        ],
+      },
+    ],
+    buyback: { enabled: false, items: [] },
+  })
+  const m2 = getCommercialSummaryMetrics(multi.l1Calculations)
+  assert.equal(m2.unitPurchasePriceExclGst, 33000)
+  assert.equal(m2.totalPurchasePriceExclGst, 363000)
+  assert.equal(m2.globxUnitPriceExclGst, 33808.5)
+  assert.equal(m2.globxTotalPriceExclGst, 371893.5)
+  assert.equal(m2.netProfitLoss, 8893.5)
+  assert.equal(fmtPricingMoney(m2.unitPurchasePriceExclGst), '₹33,000.00')
+  assert.equal(fmtPricingMoney(m2.totalPurchasePriceExclGst), '₹3,63,000.00')
+  assert.equal(fmtPricingMoney(m2.globxUnitPriceExclGst), '₹33,808.50')
+  assert.equal(fmtPricingMoney(m2.globxTotalPriceExclGst), '₹3,71,893.50')
+  assert.equal(fmtPricingMoney(m2.netProfitLoss), '₹8,893.50')
 })

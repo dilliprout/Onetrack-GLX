@@ -35,7 +35,7 @@ import { RaiseShortfallDialog, ShortfallPanel, ShortfallHistory } from './DocSho
 import { TechEvalPanel, OpenTechEvalDialog } from './TechEvalPanel'
 import { addRound, awaitingReeval, lastRound, openRound, patchRound, shortfallRounds } from '../../lib/docShortfall'
 import { buybackLines, buybackTotal, buybackSummary, buybackDraft, newBuybackLine, validateBuybackDraft } from '../../lib/buyback'
-import { PRICING_TABLE_COLUMNS, fmtPricingMoney, computeL1PricingSummary } from '../../lib/pricing'
+import { PRICING_TABLE_COLUMNS, fmtPricingMoney, computeL1PricingSummary, getCommercialSummaryMetrics } from '../../lib/pricing'
 export { computeL1PricingSummary }
 import { ChecklistTab } from './ChecklistTab'
 import { ChecklistReview } from './ChecklistReview'
@@ -3650,35 +3650,43 @@ export function Stage4Workspace({ bid, onRefresh }) {
           )}
 
           {/* Quick Metrics Summary Cards — shown below the table so the row-by-row breakdown reads first */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <div className="p-3 rounded-lg border border-border bg-muted/20">
-              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Unit Purchase Price (W/O GST)</div>
-              <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtMoneyFull(l1Calculations.grandBaseCost)}</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">L1: {l1Quote.distName}</div>
-            </div>
-            <div className="p-3 rounded-lg border border-border bg-muted/20">
-              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Total Purchase Price (W/O GST)</div>
-              <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtMoneyFull(l1Calculations.grandSellingExclGst)}</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">Base + Profit Margin</div>
-            </div>
-            <div className="p-3 rounded-lg border border-border bg-muted/20">
-              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">GLOBX Unit Price (W/O GST)</div>
-              <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtMoneyFull(l1Calculations.grandGstAmount)}</div>
-              <div className="text-[10px] text-muted-foreground mt-0.5">Standard 18% Output</div>
-            </div>
-            <div className="p-3 rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30">
-              <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider">GlobX Total Price(W/O GST)</div>
-              <div className="text-base font-extrabold font-mono text-indigo-700 dark:text-indigo-300 mt-0.5">{fmtMoneyFull(l1Calculations.grandGlobxTotal)}</div>
-              <div className="text-[10px] font-semibold text-indigo-600/80 dark:text-indigo-400 mt-0.5">
-                {l1Calculations.buybackValue > 0 ? `After buyback of ${fmtMoneyFull(l1Calculations.buybackValue)} — Final Quoted Bid Value` : 'Final Quoted Bid Value'}
-              </div>
-            </div>
-            <div className="p-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30">
+          {(() => {
+            const summary = getCommercialSummaryMetrics(l1Calculations)
+            const isLoss = summary.netProfitLoss < 0
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3" data-testid="commercial-summary-cards">
+                <div className="p-3 rounded-lg border border-border bg-muted/20">
+                  <div className="text-[10px] font-medium text-muted-foreground tracking-wider">Unit Purchase Price (W/O GST)</div>
+                  <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtPricingMoney(summary.unitPurchasePriceExclGst)}</div>
+                </div>
+                <div className="p-3 rounded-lg border border-border bg-muted/20">
+                  <div className="text-[10px] font-medium text-muted-foreground tracking-wider">Total Purchase Price (W/O GST)</div>
+                  <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtPricingMoney(summary.totalPurchasePriceExclGst)}</div>
+                </div>
+                <div className="p-3 rounded-lg border border-border bg-muted/20">
+                  <div className="text-[10px] font-medium text-muted-foreground tracking-wider">GLOBX Unit Price (W/O GST)</div>
+                  <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtPricingMoney(summary.globxUnitPriceExclGst)}</div>
+                </div>
+                <div className="p-3 rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30">
+                  <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 tracking-wider">GLOBX Total Price (W/O GST)</div>
+                  <div className="text-base font-extrabold font-mono text-indigo-700 dark:text-indigo-300 mt-0.5">{fmtPricingMoney(summary.globxTotalPriceExclGst)}</div>
+                  <div className="text-[10px] font-semibold text-indigo-600/80 dark:text-indigo-400 mt-0.5">
+                    {l1Calculations.buybackValue > 0 ? `After buyback of ${fmtMoneyFull(l1Calculations.buybackValue)} — Final Quoted Bid Value` : 'Final Quoted Bid Value'}
+                  </div>
+                </div>
+                <div className={`p-3 rounded-lg border ${isLoss ? 'border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30' : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30'}`}>
+                  <div className={`text-[10px] font-bold tracking-wider ${isLoss ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}`}>Net Profit/Loss</div>
+                  <div className={`text-base font-extrabold font-mono mt-0.5 ${isLoss ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{fmtPricingMoney(summary.netProfitLoss)}</div>
+                  <div className={`text-[10px] font-semibold mt-0.5 ${isLoss ? 'text-rose-600/80 dark:text-rose-400' : 'text-emerald-600/80 dark:text-emerald-400'}`}>{summary.effectiveMarginPct.toFixed(2)}% of Base Cost</div>
+                </div>
+                {/* <div className="p-3 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30">
               <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">Net Profit</div>
               <div className="text-base font-extrabold font-mono text-emerald-700 dark:text-emerald-300 mt-0.5">{fmtMoneyFull(l1Calculations.grandTotalProfit)}</div>
               <div className="text-[10px] font-semibold text-emerald-600/80 dark:text-emerald-400 mt-0.5">{l1Calculations.effectiveMarginPct.toFixed(2)}% of Base Cost</div>
-            </div>
-          </div>
+              </div> */}
+              </div>
+            )
+          })()}
         </div>
       )}
 

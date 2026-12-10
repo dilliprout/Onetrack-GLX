@@ -18,10 +18,13 @@ export const PRICING_TABLE_COLUMNS = [
   { key: 'globxTotal', label: 'GLOBX Total Price with GST', align: 'right', tone: 'peach', bold: true },
 ]
 
-// Consistent 2-decimal currency formatting so pricing table columns align cleanly.
+// Consistent 2-decimal currency formatting (with leading minus sign on losses)
+// so pricing table columns and summary cards always display `.00` decimals.
 export function fmtPricingMoney(v) {
   if (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) return '—'
-  return `₹${Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const num = Number(v)
+  const sign = num < 0 ? '-' : ''
+  return `${sign}₹${Math.abs(num).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 // Shared L1-quote-plus-GST calculation, used by Stage 4 (Pricing Request),
@@ -96,5 +99,42 @@ export function computeL1PricingSummary(pricingData, fallbackMarginPct = 2.45) {
       grandGlobxTotal: grandGlobxTotal - buybackValue,
       grandTotalProfit, effectiveMarginPct,
     },
+  }
+}
+
+/**
+ * Derive the 5 Stage 4 W/O GST summary card metrics from computed L1 pricing:
+ * - Unit Purchase Price (W/O GST) = sum of Purchase Price Basic across items
+ * - Total Purchase Price (W/O GST) = sum of (Purchase Price Basic * Qty)
+ * - GLOBX Unit Price (W/O GST) = sum of Globx Unit Price Excl GST across items
+ * - GLOBX Total Price (W/O GST) = GLOBX Total Price (excl. GST)
+ * - Net Profit/Loss = grandTotalProfit (GLOBX Total Price - Total Purchase Price)
+ */
+export function getCommercialSummaryMetrics(l1Calculations) {
+  if (!l1Calculations || !Array.isArray(l1Calculations.items)) {
+    return {
+      unitPurchasePriceExclGst: 0,
+      totalPurchasePriceExclGst: 0,
+      globxUnitPriceExclGst: 0,
+      globxTotalPriceExclGst: 0,
+      netProfitLoss: 0,
+      effectiveMarginPct: 0,
+    }
+  }
+  const unitPurchasePriceExclGst = l1Calculations.items.reduce(
+    (sum, it) => sum + (Number(it.basicPrice) || 0),
+    0,
+  )
+  const globxUnitPriceExclGst = l1Calculations.items.reduce(
+    (sum, it) => sum + (Number(it.unitPriceExclGst) || 0),
+    0,
+  )
+  return {
+    unitPurchasePriceExclGst,
+    totalPurchasePriceExclGst: Number(l1Calculations.grandBaseCost) || 0,
+    globxUnitPriceExclGst,
+    globxTotalPriceExclGst: Number(l1Calculations.grandSellingExclGst) || 0,
+    netProfitLoss: Number(l1Calculations.grandTotalProfit) || 0,
+    effectiveMarginPct: Number(l1Calculations.effectiveMarginPct) || 0,
   }
 }
