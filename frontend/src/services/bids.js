@@ -680,3 +680,19 @@ export async function fetchTenderDocBlob(bidId, docId, inline = false) {
   return res.blob()
 }
 
+// ── Stage 4 optional custom pricing documents ────────────────────────────────
+export async function uploadPricingDoc(bidId, file) {
+  const body = new FormData()
+  body.append('file', file, file.name)
+  return docJson(await apiFetch(`${BASE}/bids/${bidId}/pricing/upload`, { method: 'POST', body }))
+}
+
+const PRICING_FILE_RE = /^\/api\/v1\/bids\/([0-9a-fA-F-]{36})\/pricing\/file\/[0-9a-f]{32}\.(pdf|png|jpg|jpeg|webp|xlsx|xls|csv|docx|txt)$/
+export async function fetchPricingDocBlob(bidId, url) {
+  const m = PRICING_FILE_RE.exec(url || '')
+  if (!m || m[1] !== bidId) throw new Error('Invalid pricing document link')
+  const res = await apiFetch(url)
+  if (!res.ok) throw new Error(res.status === 404 ? 'The file is missing from storage' : 'Could not load the pricing document')
+  return res.blob()
+}
+

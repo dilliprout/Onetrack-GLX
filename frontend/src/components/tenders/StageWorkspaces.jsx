@@ -40,6 +40,7 @@ export { computeL1PricingSummary }
 import { ChecklistTab } from './ChecklistTab'
 import { ChecklistReview } from './ChecklistReview'
 import { PricingSuggestionHint } from './PricingSuggestionHint'
+import { PricingDocAttachmentsList, PricingDocUploadDialog } from './PricingDocAttachments'
 import { logStageMicroEvent } from '../../services/auditLogger'
 import { useBidStore } from '../../store/useBidStore'
 import { buildAlertNoteHtml } from '../../lib/tenderFormat'
@@ -1434,6 +1435,26 @@ export function Stage2PrimaryReviewWorkspace({ bid, onRefresh }) {
         <AssignPresalesModal bid={bid} users={users} onClose={() => setShowAssignPresalesModal(false)} onDone={() => { setShowAssignPresalesModal(false); onRefresh() }} />
       )}
 
+      {showPricingDocDlg && (
+        <PricingDocUploadDialog
+          bidId={bid.id}
+          currentUser={currentUser}
+          onClose={() => setShowPricingDocDlg(false)}
+          onUploaded={async (docRecord) => {
+            const nextDocs = [...(Array.isArray(pricingData.customPricingDocs) ? pricingData.customPricingDocs : []), docRecord]
+            await save({ customPricingDocs: nextDocs })
+            logStageMicroEvent(bid.id, {
+              fromStage: 'PRICING_REQUEST',
+              toStage: 'PRICING_REQUEST',
+              eventType: 'PRICING',
+              transitionReason: `Uploaded optional custom pricing file: ${docRecord.label || docRecord.originalName}`,
+              details: { filename: docRecord.filename, originalName: docRecord.originalName, sizeBytes: docRecord.sizeBytes },
+            })
+            if (onRefresh) await onRefresh()
+          }}
+        />
+      )}
+
       <StageModificationWarningDialog {...stageGuard.dialogProps} />
     </div>
   )
@@ -2307,6 +2328,26 @@ export function Stage3Workspace({ bid, onRefresh }) {
         </Dialog>
       )}
 
+      {showPricingDocDlg && (
+        <PricingDocUploadDialog
+          bidId={bid.id}
+          currentUser={currentUser}
+          onClose={() => setShowPricingDocDlg(false)}
+          onUploaded={async (docRecord) => {
+            const nextDocs = [...(Array.isArray(pricingData.customPricingDocs) ? pricingData.customPricingDocs : []), docRecord]
+            await save({ customPricingDocs: nextDocs })
+            logStageMicroEvent(bid.id, {
+              fromStage: 'PRICING_REQUEST',
+              toStage: 'PRICING_REQUEST',
+              eventType: 'PRICING',
+              transitionReason: `Uploaded optional custom pricing file: ${docRecord.label || docRecord.originalName}`,
+              details: { filename: docRecord.filename, originalName: docRecord.originalName, sizeBytes: docRecord.sizeBytes },
+            })
+            if (onRefresh) await onRefresh()
+          }}
+        />
+      )}
+
       <StageModificationWarningDialog {...stageGuard.dialogProps} />
     </div>
   )
@@ -2356,6 +2397,8 @@ const PRICING_DEFAULTS = {
   // Tenders that take old equipment back: value is deducted from the total.
   // items: [{ id, product, qty, unitPrice }]; the buyback value is the sum of qty x unitPrice.
   buyback: { enabled: false, items: [] },
+  // Optional uploaded pricing files when a bid/vendor format does not fit the distributor table.
+  customPricingDocs: [],
 }
 
 // ── Stage 4: Pricing Request ────────────────────────────────────────────────
@@ -2419,6 +2462,7 @@ export function Stage4Workspace({ bid, onRefresh }) {
   const [editingQuoteId, setEditingQuoteId] = useState(null)
   const [showApprovalDlg, setShowApprovalDlg] = useState(false)
   const [showMarginDlg, setShowMarginDlg] = useState(false)
+  const [showPricingDocDlg, setShowPricingDocDlg] = useState(false)
   const [approverSelId, setApproverSelId] = useState('')
   const [approvalRemarks, setApprovalRemarks] = useState('')
   const [showApproveDlg, setShowApproveDlg] = useState(false)
@@ -3135,6 +3179,18 @@ export function Stage4Workspace({ bid, onRefresh }) {
               disabled={pricingData.phase === 'APPROVAL' && pricingData.approvalStatus !== 'APPROVED'}
               disabledTooltip="Pricing approval not done"
             />
+            {!isReadOnly && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowPricingDocDlg(true)}
+                className="gap-1.5 border-violet-300 text-violet-800 dark:text-violet-300 hover:bg-violet-100 text-xs"
+                title="Optional: upload a pricing/BOQ file if this bid format does not fit distributor quotes"
+              >
+                <Upload className="size-3.5" /> Upload Pricing File <span className="text-[10px] opacity-75">(Optional)</span>
+              </Button>
+            )}
           </div>
         </div>
 
@@ -3339,6 +3395,25 @@ export function Stage4Workspace({ bid, onRefresh }) {
           {pricingData.distNames.map(n => <span key={n} className="px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/50 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800 font-medium">{n}</span>)}
         </div>
       )}
+
+      <PricingDocAttachmentsList
+        bidId={bid.id}
+        docs={pricingData.customPricingDocs}
+        isReadOnly={isReadOnly}
+        onRemove={async (doc) => {
+          const remaining = (pricingData.customPricingDocs || []).filter((d) => (d.id || d.filename) !== (doc.id || doc.filename))
+          await save({ customPricingDocs: remaining })
+          logStageMicroEvent(bid.id, {
+            fromStage: 'PRICING_REQUEST',
+            toStage: 'PRICING_REQUEST',
+            eventType: 'PRICING',
+            transitionReason: `Removed optional pricing attachment: ${doc.label || doc.originalName}`,
+            details: { filename: doc.filename, originalName: doc.originalName },
+          })
+          toast.success('Pricing attachment removed')
+          if (onRefresh) await onRefresh()
+        }}
+      />
 
       {allQuotes.length > 0 && (
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
@@ -3663,9 +3738,9 @@ export function Stage4Workspace({ bid, onRefresh }) {
                   <div className="text-[10px] font-medium text-muted-foreground tracking-wider">Total Purchase Price (W/O GST)</div>
                   <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtPricingMoney(summary.totalPurchasePriceExclGst)}</div>
                 </div>
-                <div className="p-3 rounded-lg border border-border bg-muted/20">
-                  <div className="text-[10px] font-medium text-muted-foreground tracking-wider">GLOBX Unit Price (W/O GST)</div>
-                  <div className="text-sm font-bold font-mono text-foreground mt-0.5">{fmtPricingMoney(summary.globxUnitPriceExclGst)}</div>
+                <div className="p-3 rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30">
+                  <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 tracking-wider">GLOBX Unit Price (W/O GST)</div>
+                  <div className="text-base font-extrabold font-mono text-indigo-700 dark:text-indigo-300 mt-0.5">{fmtPricingMoney(summary.globxUnitPriceExclGst)}</div>
                 </div>
                 <div className="p-3 rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30">
                   <div className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 tracking-wider">GLOBX Total Price (W/O GST)</div>
@@ -3976,6 +4051,26 @@ export function Stage4Workspace({ bid, onRefresh }) {
           bid={bid}
           onClose={() => setShowModal(false)}
           onComplete={onRefresh}
+        />
+      )}
+
+      {showPricingDocDlg && (
+        <PricingDocUploadDialog
+          bidId={bid.id}
+          currentUser={currentUser}
+          onClose={() => setShowPricingDocDlg(false)}
+          onUploaded={async (docRecord) => {
+            const nextDocs = [...(Array.isArray(pricingData.customPricingDocs) ? pricingData.customPricingDocs : []), docRecord]
+            await save({ customPricingDocs: nextDocs })
+            logStageMicroEvent(bid.id, {
+              fromStage: 'PRICING_REQUEST',
+              toStage: 'PRICING_REQUEST',
+              eventType: 'PRICING',
+              transitionReason: `Uploaded optional custom pricing file: ${docRecord.label || docRecord.originalName}`,
+              details: { filename: docRecord.filename, originalName: docRecord.originalName, sizeBytes: docRecord.sizeBytes },
+            })
+            if (onRefresh) await onRefresh()
+          }}
         />
       )}
 
@@ -4776,7 +4871,12 @@ export function Stage9Workspace({ bid, onRefresh }) {
       setBusy(true)
       try {
         const now = new Date().toISOString()
-        const res = await updateBid(bid.id, { post_bid: JSON.stringify({ ...pb, submittedAt: now, submittedBy: actorName, submittedPrice: priceNum, updatedAt: now }), quoted_price: priceNum })
+        const res = await updateBid(bid.id, {
+          post_bid: JSON.stringify({ ...pb, submittedAt: now, submittedBy: actorName, submittedPrice: priceNum, updatedAt: now }),
+          quoted_price: priceNum,
+          submission_done: true,
+          submission_status: 'SUBMITTED',
+        })
         if (!res.ok) { toast.error(res.error?.message || 'Failed to save'); return }
         toast.success('Bid marked as submitted')
         logStageInteraction(bid.id, 'GEM_SUBMISSION', `Bid submitted on GeM at ${fmtMoneyFull(priceNum)} (confirmed by ${actorName})`, null, { quoted_price: priceNum })
@@ -4966,6 +5066,26 @@ export function Stage9Workspace({ bid, onRefresh }) {
           bid={bid}
           onClose={() => setShowModal(false)}
           onComplete={handleConfettiSubmit}
+        />
+      )}
+
+      {showPricingDocDlg && (
+        <PricingDocUploadDialog
+          bidId={bid.id}
+          currentUser={currentUser}
+          onClose={() => setShowPricingDocDlg(false)}
+          onUploaded={async (docRecord) => {
+            const nextDocs = [...(Array.isArray(pricingData.customPricingDocs) ? pricingData.customPricingDocs : []), docRecord]
+            await save({ customPricingDocs: nextDocs })
+            logStageMicroEvent(bid.id, {
+              fromStage: 'PRICING_REQUEST',
+              toStage: 'PRICING_REQUEST',
+              eventType: 'PRICING',
+              transitionReason: `Uploaded optional custom pricing file: ${docRecord.label || docRecord.originalName}`,
+              details: { filename: docRecord.filename, originalName: docRecord.originalName, sizeBytes: docRecord.sizeBytes },
+            })
+            if (onRefresh) await onRefresh()
+          }}
         />
       )}
 

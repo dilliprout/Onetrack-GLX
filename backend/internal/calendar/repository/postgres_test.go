@@ -11,8 +11,9 @@ import (
 // the app counts as submitted or resolved must never reach the deadline engine.
 // (No database here, so this guards the query text itself.)
 func TestCandidateSelectExcludesSubmittedAndResolvedTenders(t *testing.T) {
+	assert.NotContains(t, eligibleCond, "'GEM_SUBMISSION'", "unsubmitted tenders sitting in Stage 8 must stay eligible for deadline alerts")
 	for _, want := range []string{
-		"'GEM_SUBMISSION'", "'TECHNICAL_EVALUATION'", "'FINANCIAL_EVALUATION'", "'AWARD_HANDOVER'",
+		"'TECHNICAL_EVALUATION'", "'FINANCIAL_EVALUATION'", "'AWARD_HANDOVER'",
 		"'WON'", "'LOST'", "'CANCELLED'",
 		"submission_done = false", "submission_status, '') <> 'SUBMITTED'",
 		"bid_status = 'ACTIVE'", "archived_at IS NULL", "bid_outcome IS NULL",

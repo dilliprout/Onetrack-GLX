@@ -197,12 +197,12 @@ export function getDerivedBidStatusAndOutcome(bid) {
     return { status: 'CANCELLED', outcome: 'CANCELLED' }
   }
   if (
-    stage === 'GEM_SUBMISSION' ||
     stage === 'TECHNICAL_EVALUATION' ||
     stage === 'FINANCIAL_EVALUATION' ||
+    stage === 'AWARD_HANDOVER' ||
     rawStatus === 'TECHNICAL_EVALUATION' ||
     rawStatus === 'SUBMITTED' ||
-    bid.submission_status === 'SUBMITTED' ||
+    (bid.submission_status || '').toUpperCase() === 'SUBMITTED' ||
     bid.submission_done === true
   ) {
     return { status: 'TECHNICAL_EVALUATION', outcome: null }

@@ -310,8 +310,9 @@ const STATUS_OPTIONS = [
   { value: "ARCHIVE", label: "Archive (Won + Lost)" },
   { value: "ABORTED", label: "Aborted (Our Side)" },
   { value: "CLOSED", label: "Closed / Aborted" },
-  // Broad "has been submitted" bucket the backend derives (Bid Submission,
-  // Tech Eval, or Fin Eval, or otherwise flagged submitted) — matches what the
+  // Broad "has been submitted" bucket the backend derives (Tech Eval, Fin
+  // Eval, Award & Handover, or otherwise flagged submitted — excluding tenders
+  // still awaiting submission in Stage 8 Bid Submission) — matches what the
   // "Submitted" KPI tile above counts. For one exact stage, not the bucket,
   // use the two entries below (they route to the Stage filter instead).
   { value: "TECHNICAL_EVALUATION", label: "Submitted" },

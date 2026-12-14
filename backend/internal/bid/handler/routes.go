@@ -79,6 +79,10 @@ func RegisterBidRoutes(router *gin.RouterGroup, handler *BidHandler, importHandl
 		// Technical Evaluation document shortfall: the documents the team adds for a round.
 		bids.POST("/:id/shortfall/upload", authMiddleware.RequirePermission("bid.edit"), handler.UploadShortfallDoc)
 		bids.GET("/:id/shortfall/file/:filename", authMiddleware.RequirePermission("bid.view"), handler.GetShortfallFile)
+
+		// Stage 4 optional custom pricing documents (Excel/CSV/PDF/Word/image/TXT).
+		bids.POST("/:id/pricing/upload", authMiddleware.RequirePermission("bid.edit"), handler.UploadPricingDoc)
+		bids.GET("/:id/pricing/file/:filename", authMiddleware.RequirePermission("bid.view"), handler.GetPricingDocFile)
 	}
 
 	// Stage-Level Access Control lives in the bid module (the restriction

@@ -26,7 +26,7 @@ import { InProgressPill } from './InProgressPill'
 function isPreSubmission(b) {
   if (b.submission_done) return false
   if (b.submission_status === 'SUBMITTED' || b.bid_status === 'SUBMITTED') return false
-  const submittedStages = ['GEM_SUBMISSION', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER', 'WON']
+  const submittedStages = ['TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER', 'WON']
   if (submittedStages.includes(b.workflow_stage)) return false
   return true
 }

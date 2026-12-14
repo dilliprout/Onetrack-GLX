@@ -22,9 +22,10 @@ export function getEffectiveStage(b) {
 }
 
 export function isSubmitted(b) {
-  return b.submission_done ||
-    ['GEM_SUBMISSION', 'GE_M_SUBMISSION', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER'].includes(b.workflow_stage) ||
-    b.submission_status === 'SUBMITTED' || b.bid_status === 'SUBMITTED'
+  return Boolean(b.submission_done) ||
+    ['TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER'].includes(b.workflow_stage) ||
+    (b.submission_status || '').toUpperCase() === 'SUBMITTED' ||
+    ['SUBMITTED', 'TECHNICAL_EVALUATION'].includes(b.bid_status)
 }
 
 // A tender "participated" if we ever bid on it. CANCELLED never counts.

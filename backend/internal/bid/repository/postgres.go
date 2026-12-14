@@ -210,11 +210,13 @@ const derivedStatusExpr = `
 		WHEN b.bid_status = 'LOST' OR b.workflow_stage = 'LOST' OR b.bid_outcome = 'LOST' OR b.technical_result = 'DISQUALIFIED' THEN 'LOST'
 		WHEN b.bid_status = 'CANCELLED' OR b.workflow_stage = 'CANCELLED' OR b.bid_outcome = 'CANCELLED' THEN 'CANCELLED'
 		WHEN b.bid_status = 'CLOSED' OR b.bid_outcome = 'CLOSED' THEN 'CLOSED'
-		-- "Submitted": has cleared GeM Submission and hasn't yet resolved to an
-		-- outcome above — includes Award & Handover, since sitting there isn't
-		-- itself a resolution (a WON/LOST/CANCELLED outcome there is caught by
-		-- the branches above, before this one is ever reached).
-		WHEN b.bid_status = 'TECHNICAL_EVALUATION' OR b.workflow_stage IN ('GEM_SUBMISSION', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER') OR b.submission_status = 'SUBMITTED' OR b.submission_done = true THEN 'TECHNICAL_EVALUATION'
+		-- "Submitted": has cleared GeM Submission (moved past Stage 8 into Technical
+		-- Evaluation or beyond, or explicitly flagged submitted) and hasn't yet resolved
+		-- to an outcome above — sitting in Stage 8 (GEM_SUBMISSION) still awaiting
+		-- submission stays ACTIVE ("In Progress"). Includes Award & Handover, since
+		-- sitting there isn't itself a resolution (a WON/LOST/CANCELLED outcome there
+		-- is caught by the branches above, before this one is ever reached).
+		WHEN b.bid_status = 'TECHNICAL_EVALUATION' OR b.workflow_stage IN ('TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER') OR UPPER(COALESCE(b.submission_status, '')) = 'SUBMITTED' OR b.submission_done = true THEN 'TECHNICAL_EVALUATION'
 		WHEN b.bid_status = 'SUBMITTED' THEN 'SUBMITTED'
 		ELSE 'ACTIVE'
 	END`
@@ -1683,16 +1685,18 @@ func (r *postgresBidRepo) GetTenderPerformanceMatrix(ctx context.Context, ownerI
 			)                                                AS role,
 			COUNT(*)                                         AS total,
 			COUNT(*) FILTER (
-				WHERE b.bid_status NOT IN ('WON', 'LOST', 'CANCELLED', 'CLOSED')
-				AND b.workflow_stage NOT IN ('WON', 'LOST', 'CANCELLED', 'GEM_SUBMISSION', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER')
+				WHERE b.bid_status NOT IN ('WON', 'LOST', 'CANCELLED', 'CLOSED', 'TECHNICAL_EVALUATION', 'SUBMITTED')
+				AND b.workflow_stage NOT IN ('WON', 'LOST', 'CANCELLED', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER')
+				AND b.submission_done = false
+				AND UPPER(COALESCE(b.submission_status, '')) <> 'SUBMITTED'
 				AND COALESCE(b.bid_outcome, '') NOT IN ('WON', 'LOST', 'CANCELLED')
 				AND COALESCE(b.technical_result, '') != 'DISQUALIFIED'
 			)                                                AS active,
 			COUNT(*) FILTER (
 				WHERE (b.submission_done = true
-					OR b.workflow_stage IN ('GEM_SUBMISSION', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER')
-					OR b.submission_status = 'SUBMITTED'
-					OR b.bid_status = 'SUBMITTED')
+					OR b.workflow_stage IN ('TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER')
+					OR UPPER(COALESCE(b.submission_status, '')) = 'SUBMITTED'
+					OR b.bid_status IN ('SUBMITTED', 'TECHNICAL_EVALUATION'))
 					-- A cancelled tender is out of the pipeline, submitted or not.
 					AND b.bid_status <> 'CANCELLED'
 					AND COALESCE(b.bid_outcome, '') <> 'CANCELLED'

@@ -635,9 +635,9 @@ func (r *postgresCalendarRepo) UpdateTenderDeadlineCache(ctx context.Context, te
 
 // candidateSelect is the eligibility rule for deadline tracking. A tender that
 // the app already counts as submitted (derivedStatusExpr in the bid repository:
-// submission stages, submission_done, submission_status) or resolved is excluded.
+// cleared Stage 8 GeM Submission, submission_done, submission_status) or resolved is excluded.
 const eligibleCond = `b.bid_outcome IS NULL
-	  AND b.workflow_stage NOT IN ('WON', 'LOST', 'CANCELLED', 'GEM_SUBMISSION', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER')
+	  AND b.workflow_stage NOT IN ('WON', 'LOST', 'CANCELLED', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER')
 	  AND b.submission_done = false
 	  AND COALESCE(b.submission_status, '') <> 'SUBMITTED'
 	  AND COALESCE(b.technical_result, '') <> 'DISQUALIFIED'`

@@ -348,12 +348,7 @@ export function OverviewPanel() {
   // BI Metrics Calculation
   const totalBids = filteredBids.length
 
-  const submittedBids = filteredBids.filter(b =>
-    b.submission_done ||
-    ['GEM_SUBMISSION', 'GE_M_SUBMISSION', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION', 'AWARD_HANDOVER'].includes(b.workflow_stage) ||
-    b.submission_status === 'SUBMITTED' ||
-    b.bid_status === 'SUBMITTED'
-  ).length
+  const submittedBids = filteredBids.filter(b => isSubmitted(b)).length
 
   const notSubmittedBids = Math.max(0, totalBids - submittedBids)
 
@@ -399,7 +394,7 @@ export function OverviewPanel() {
   // EMD is counted as deposited ONLY if not exempted/not-applicable, amount > 0,
   // and bid reached/passed submission or emd_ready/emd_returned is true
   const isBidSubmitted = (b) => isSubmitted(b) || [
-    'GEM_SUBMISSION', 'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION',
+    'TECHNICAL_EVALUATION', 'FINANCIAL_EVALUATION',
     'AWARD_HANDOVER', 'WON'
   ].includes(b.workflow_stage)
 
