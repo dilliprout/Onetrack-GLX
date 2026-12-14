@@ -1435,26 +1435,6 @@ export function Stage2PrimaryReviewWorkspace({ bid, onRefresh }) {
         <AssignPresalesModal bid={bid} users={users} onClose={() => setShowAssignPresalesModal(false)} onDone={() => { setShowAssignPresalesModal(false); onRefresh() }} />
       )}
 
-      {showPricingDocDlg && (
-        <PricingDocUploadDialog
-          bidId={bid.id}
-          currentUser={currentUser}
-          onClose={() => setShowPricingDocDlg(false)}
-          onUploaded={async (docRecord) => {
-            const nextDocs = [...(Array.isArray(pricingData.customPricingDocs) ? pricingData.customPricingDocs : []), docRecord]
-            await save({ customPricingDocs: nextDocs })
-            logStageMicroEvent(bid.id, {
-              fromStage: 'PRICING_REQUEST',
-              toStage: 'PRICING_REQUEST',
-              eventType: 'PRICING',
-              transitionReason: `Uploaded optional custom pricing file: ${docRecord.label || docRecord.originalName}`,
-              details: { filename: docRecord.filename, originalName: docRecord.originalName, sizeBytes: docRecord.sizeBytes },
-            })
-            if (onRefresh) await onRefresh()
-          }}
-        />
-      )}
-
       <StageModificationWarningDialog {...stageGuard.dialogProps} />
     </div>
   )
@@ -2326,26 +2306,6 @@ export function Stage3Workspace({ bid, onRefresh }) {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      )}
-
-      {showPricingDocDlg && (
-        <PricingDocUploadDialog
-          bidId={bid.id}
-          currentUser={currentUser}
-          onClose={() => setShowPricingDocDlg(false)}
-          onUploaded={async (docRecord) => {
-            const nextDocs = [...(Array.isArray(pricingData.customPricingDocs) ? pricingData.customPricingDocs : []), docRecord]
-            await save({ customPricingDocs: nextDocs })
-            logStageMicroEvent(bid.id, {
-              fromStage: 'PRICING_REQUEST',
-              toStage: 'PRICING_REQUEST',
-              eventType: 'PRICING',
-              transitionReason: `Uploaded optional custom pricing file: ${docRecord.label || docRecord.originalName}`,
-              details: { filename: docRecord.filename, originalName: docRecord.originalName, sizeBytes: docRecord.sizeBytes },
-            })
-            if (onRefresh) await onRefresh()
-          }}
-        />
       )}
 
       <StageModificationWarningDialog {...stageGuard.dialogProps} />
@@ -5066,26 +5026,6 @@ export function Stage9Workspace({ bid, onRefresh }) {
           bid={bid}
           onClose={() => setShowModal(false)}
           onComplete={handleConfettiSubmit}
-        />
-      )}
-
-      {showPricingDocDlg && (
-        <PricingDocUploadDialog
-          bidId={bid.id}
-          currentUser={currentUser}
-          onClose={() => setShowPricingDocDlg(false)}
-          onUploaded={async (docRecord) => {
-            const nextDocs = [...(Array.isArray(pricingData.customPricingDocs) ? pricingData.customPricingDocs : []), docRecord]
-            await save({ customPricingDocs: nextDocs })
-            logStageMicroEvent(bid.id, {
-              fromStage: 'PRICING_REQUEST',
-              toStage: 'PRICING_REQUEST',
-              eventType: 'PRICING',
-              transitionReason: `Uploaded optional custom pricing file: ${docRecord.label || docRecord.originalName}`,
-              details: { filename: docRecord.filename, originalName: docRecord.originalName, sizeBytes: docRecord.sizeBytes },
-            })
-            if (onRefresh) await onRefresh()
-          }}
         />
       )}
 
