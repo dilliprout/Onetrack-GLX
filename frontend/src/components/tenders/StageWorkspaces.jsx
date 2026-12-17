@@ -2359,6 +2359,8 @@ const PRICING_DEFAULTS = {
   buyback: { enabled: false, items: [] },
   // Optional uploaded pricing files when a bid/vendor format does not fit the distributor table.
   customPricingDocs: [],
+  // Persisted dynamic Excel-to-Table models keyed by attachment id/filename.
+  convertedPricingTables: {},
 }
 
 // ── Stage 4: Pricing Request ────────────────────────────────────────────────
@@ -3359,10 +3361,28 @@ export function Stage4Workspace({ bid, onRefresh }) {
       <PricingDocAttachmentsList
         bidId={bid.id}
         docs={pricingData.customPricingDocs}
+        convertedTables={pricingData.convertedPricingTables || {}}
         isReadOnly={isReadOnly}
+        onSaveConvertedTable={async (docKey, model, doc) => {
+          const nextTables = {
+            ...(pricingData.convertedPricingTables || {}),
+            [docKey]: model,
+          }
+          await save({ convertedPricingTables: nextTables })
+          logStageMicroEvent(bid.id, {
+            fromStage: 'PRICING_REQUEST',
+            toStage: 'PRICING_REQUEST',
+            eventType: 'PRICING',
+            transitionReason: `Converted/updated dynamic pricing table from: ${doc?.label || doc?.originalName || docKey}`,
+            details: { docKey, filename: doc?.filename, originalName: doc?.originalName },
+          })
+        }}
         onRemove={async (doc) => {
-          const remaining = (pricingData.customPricingDocs || []).filter((d) => (d.id || d.filename) !== (doc.id || doc.filename))
-          await save({ customPricingDocs: remaining })
+          const docKey = doc.id || doc.filename
+          const remaining = (pricingData.customPricingDocs || []).filter((d) => (d.id || d.filename) !== docKey)
+          const nextTables = { ...(pricingData.convertedPricingTables || {}) }
+          delete nextTables[docKey]
+          await save({ customPricingDocs: remaining, convertedPricingTables: nextTables })
           logStageMicroEvent(bid.id, {
             fromStage: 'PRICING_REQUEST',
             toStage: 'PRICING_REQUEST',

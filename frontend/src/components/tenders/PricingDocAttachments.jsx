@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, ExternalLink, Eye, FileSpreadsheet, FileText, FileUp, Image as ImageIcon, Loader2, Paperclip, Trash2 } from 'lucide-react'
+import { ChevronUp, Download, ExternalLink, Eye, FileSpreadsheet, FileText, FileUp, Image as ImageIcon, Loader2, Paperclip, Table2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,6 +7,8 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { fetchPricingDocBlob, uploadPricingDoc } from '../../services/bids'
 import { ACCEPTED_PRICING_DOCS, checkPricingDoc, parseCsvRows, pricingDocKind } from '../../lib/pricingDocs'
+import { parseExcelWorkbookToDynamicModel } from '../../lib/excelDynamicTable'
+import { ConvertedExcelTable } from './ConvertedExcelTable'
 import { formatBytes } from '../../lib/tenderDocs'
 
 const fmtDocDate = (v) => (v ? new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
@@ -324,9 +326,22 @@ export function PricingDocPreviewDialog({ bidId, doc, onClose, onDownload }) {
   )
 }
 
-// Inline attachment strip shown directly inside Stage 4 so all reviewers & users can view uploaded sheets.
-export function PricingDocAttachmentsList({ bidId, docs = [], isReadOnly = false, onRemove }) {
+// Inline attachment strip shown directly inside Stage 4 so all reviewers & users can view uploaded sheets
+// and dynamically convert Excel/CSV files into an interactive, format-preserving editable table.
+export function PricingDocAttachmentsList({
+  bidId,
+  docs = [],
+  convertedTables = {},
+  isReadOnly = false,
+  onSaveConvertedTable,
+  onRemove,
+}) {
   const [previewDoc, setPreviewDoc] = useState(null)
+  const [openDocId, setOpenDocId] = useState(null)
+  const [convertingId, setConvertingId] = useState(null)
+  const [localFallbackTables, setLocalFallbackTables] = useState({})
+
+  const resolveConvertedModel = (docKey) => convertedTables?.[docKey] || localFallbackTables[docKey] || null
 
   const handleDownload = async (doc) => {
     try {
@@ -337,83 +352,188 @@ export function PricingDocAttachmentsList({ bidId, docs = [], isReadOnly = false
     }
   }
 
+  const handleConvertToTable = async (doc, forceReconvert = false) => {
+    const docKey = doc.id || doc.filename
+    const kind = pricingDocKind(doc)
+    if (kind === 'xls') {
+      toast.error('Legacy binary .xls files cannot be parsed directly in the browser. Please re-save as .xlsx or .csv and upload again.')
+      return
+    }
+    if (kind !== 'xlsx' && kind !== 'csv') {
+      toast.error('Only Excel (.xlsx) or CSV (.csv) pricing sheets can be converted to an interactive table.')
+      return
+    }
+
+    if (!forceReconvert && resolveConvertedModel(docKey)) {
+      setOpenDocId((prev) => (prev === docKey ? null : docKey))
+      return
+    }
+
+    setConvertingId(docKey)
+    try {
+      const blob = await fetchPricingDocBlob(bidId, doc.url)
+      const parsedModel =
+        kind === 'csv'
+          ? await parseExcelWorkbookToDynamicModel(await blob.text(), 'csv', doc.originalName)
+          : await parseExcelWorkbookToDynamicModel(await blob.arrayBuffer(), 'xlsx', doc.originalName)
+
+      if (!parsedModel.sheets?.length || parsedModel.sheets.every((s) => s.rows.length === 0)) {
+        toast.error('No table rows found in this spreadsheet.')
+        return
+      }
+
+      if (!isReadOnly && onSaveConvertedTable) {
+        await onSaveConvertedTable(docKey, parsedModel, doc)
+      } else {
+        setLocalFallbackTables((prev) => ({ ...prev, [docKey]: parsedModel }))
+      }
+      setOpenDocId(docKey)
+      toast.success(forceReconvert ? 'Dynamic table refreshed from uploaded Excel.' : 'Excel converted to dynamic table!')
+    } catch (err) {
+      console.error('Excel dynamic conversion failed:', err)
+      toast.error(err?.message || 'Could not convert Excel sheet to dynamic table')
+    } finally {
+      setConvertingId(null)
+    }
+  }
+
   if (!Array.isArray(docs) || docs.length === 0) return null
 
-  return (
-    <div className="rounded-xl border border-violet-200/80 dark:border-violet-900/60 bg-card p-3.5 space-y-2.5" data-testid="pricing-custom-docs-section">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1.5">
-          <Paperclip className="size-3.5 text-violet-600 dark:text-violet-400" />
-          <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
-            Uploaded Pricing Files ({docs.length})
-          </h4>
-          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Optional</span>
-        </div>
-        <span className="text-[11px] text-muted-foreground">Custom bid / distributor formats attached for direct viewing</span>
-      </div>
+  const openDoc = openDocId ? docs.find((d) => (d.id || d.filename) === openDocId) : null
+  const openModel = openDocId ? resolveConvertedModel(openDocId) : null
 
-      <ul className="divide-y divide-border rounded-lg border border-border bg-background/60">
-        {docs.map((doc) => {
-          const Icon = docTypeIcon(doc)
-          return (
-            <li key={doc.id || doc.filename} className="flex flex-wrap items-center justify-between gap-2.5 p-2.5 text-xs">
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <div className="p-1.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 shrink-0">
-                  <Icon className="size-4" />
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl border border-violet-200/80 dark:border-violet-900/60 bg-card p-3.5 space-y-2.5" data-testid="pricing-custom-docs-section">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <Paperclip className="size-3.5 text-violet-600 dark:text-violet-400" />
+            <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+              Uploaded Pricing Files ({docs.length})
+            </h4>
+            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground">Optional</span>
+          </div>
+          <span className="text-[11px] text-muted-foreground">Custom bid / distributor formats attached for direct viewing &amp; dynamic table conversion</span>
+        </div>
+
+        <ul className="divide-y divide-border rounded-lg border border-border bg-background/60">
+          {docs.map((doc) => {
+            const Icon = docTypeIcon(doc)
+            const docKey = doc.id || doc.filename
+            const kind = pricingDocKind(doc)
+            const isSpreadsheet = kind === 'xlsx' || kind === 'csv' || kind === 'xls'
+            const hasConverted = Boolean(resolveConvertedModel(docKey))
+            const isOpen = openDocId === docKey
+            const isConverting = convertingId === docKey
+            return (
+              <li key={docKey} className="flex flex-wrap items-center justify-between gap-2.5 p-2.5 text-xs">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="p-1.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 shrink-0">
+                    <Icon className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-foreground truncate">{doc.label || doc.originalName}</p>
+                    <p className="text-[11px] text-muted-foreground truncate" title={doc.originalName}>
+                      {doc.label ? `${doc.originalName} · ` : ''}{formatBytes(doc.sizeBytes || 0)}
+                      {doc.uploadedBy ? ` · ${doc.uploadedBy}` : ''}
+                      {doc.uploadedAt ? ` · ${fmtDocDate(doc.uploadedAt)}` : ''}
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-foreground truncate">{doc.label || doc.originalName}</p>
-                  <p className="text-[11px] text-muted-foreground truncate" title={doc.originalName}>
-                    {doc.label ? `${doc.originalName} · ` : ''}{formatBytes(doc.sizeBytes || 0)}
-                    {doc.uploadedBy ? ` · ${doc.uploadedBy}` : ''}
-                    {doc.uploadedAt ? ` · ${fmtDocDate(doc.uploadedAt)}` : ''}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setPreviewDoc(doc)}
-                  className="h-7 px-2.5 gap-1 text-xs border-violet-200 text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300"
-                >
-                  <Eye className="size-3.5" /> View
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => handleDownload(doc)}
-                  className="h-7 px-2 gap-1 text-xs"
-                  title="Download file"
-                >
-                  <Download className="size-3.5" />
-                </Button>
-                {!isReadOnly && onRemove && (
+                <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                  {isSpreadsheet && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={hasConverted ? (isOpen ? 'secondary' : 'default') : 'default'}
+                      disabled={isConverting}
+                      onClick={() => handleConvertToTable(doc)}
+                      data-testid={hasConverted ? 'toggle-excel-table-btn' : 'convert-excel-table-btn'}
+                      className={`h-7 px-2.5 gap-1 text-xs ${
+                        !hasConverted || !isOpen
+                          ? 'bg-violet-600 hover:bg-violet-700 text-white'
+                          : 'border border-violet-300 bg-violet-100 text-violet-900 hover:bg-violet-200 dark:bg-violet-950 dark:text-violet-200 dark:border-violet-700'
+                      }`}
+                    >
+                      {isConverting ? (
+                        <><Loader2 className="size-3.5 animate-spin" /> Converting…</>
+                      ) : hasConverted ? (
+                        isOpen ? (
+                          <><ChevronUp className="size-3.5" /> Hide Table</>
+                        ) : (
+                          <><Table2 className="size-3.5" /> Open Table</>
+                        )
+                      ) : (
+                        <><Table2 className="size-3.5" /> Convert to Table</>
+                      )}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setPreviewDoc(doc)}
+                    className="h-7 px-2.5 gap-1 text-xs border-violet-200 text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300"
+                  >
+                    <Eye className="size-3.5" /> View
+                  </Button>
                   <Button
                     type="button"
                     size="sm"
                     variant="ghost"
-                    onClick={() => onRemove(doc)}
-                    className="h-7 px-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                    title="Remove attachment"
+                    onClick={() => handleDownload(doc)}
+                    className="h-7 px-2 gap-1 text-xs"
+                    title="Download file"
                   >
-                    <Trash2 className="size-3.5" />
+                    <Download className="size-3.5" />
                   </Button>
-                )}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+                  {!isReadOnly && onRemove && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        if (openDocId === docKey) setOpenDocId(null)
+                        onRemove(doc)
+                      }}
+                      className="h-7 px-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                      title="Remove attachment"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
 
-      {previewDoc && (
-        <PricingDocPreviewDialog
-          bidId={bidId}
-          doc={previewDoc}
-          onClose={() => setPreviewDoc(null)}
-          onDownload={handleDownload}
+        {previewDoc && (
+          <PricingDocPreviewDialog
+            bidId={bidId}
+            doc={previewDoc}
+            onClose={() => setPreviewDoc(null)}
+            onDownload={handleDownload}
+          />
+        )}
+      </div>
+
+      {openDoc && openModel && (
+        <ConvertedExcelTable
+          doc={openDoc}
+          model={openModel}
+          isReadOnly={isReadOnly}
+          reconverting={convertingId === openDocId}
+          onSaveModel={async (nextModel) => {
+            if (!isReadOnly && onSaveConvertedTable) {
+              await onSaveConvertedTable(openDocId, nextModel, openDoc)
+              toast.success('Dynamic pricing table changes saved!')
+            } else {
+              setLocalFallbackTables((prev) => ({ ...prev, [openDocId]: nextModel }))
+            }
+          }}
+          onReconvert={() => handleConvertToTable(openDoc, true)}
+          onClose={() => setOpenDocId(null)}
         />
       )}
     </div>
