@@ -13,9 +13,12 @@ import (
 // fakeTicketRepo implements domain.TicketRepository entirely in memory —
 // enough behavior for the service tests below, nothing more.
 type fakeTicketRepo struct {
-	tickets    map[string]*domain.TicketResponse
-	imagePaths map[string]*string
-	nextID     int
+	tickets           map[string]*domain.TicketResponse
+	imagePaths        map[string]*string
+	subtasks          map[string][]domain.TicketSubtask
+	subtaskImagePaths map[string]*string
+	nextID            int
+	nextSubID         int
 
 	lastCreated      *domain.Ticket
 	lastHistory      []*domain.TicketStatusHistoryInsert
@@ -23,7 +26,12 @@ type fakeTicketRepo struct {
 }
 
 func newFakeTicketRepo() *fakeTicketRepo {
-	return &fakeTicketRepo{tickets: map[string]*domain.TicketResponse{}, imagePaths: map[string]*string{}}
+	return &fakeTicketRepo{
+		tickets:           map[string]*domain.TicketResponse{},
+		imagePaths:        map[string]*string{},
+		subtasks:          map[string][]domain.TicketSubtask{},
+		subtaskImagePaths: map[string]*string{},
+	}
 }
 
 func (f *fakeTicketRepo) Create(ctx context.Context, t *domain.Ticket) error {
@@ -49,6 +57,12 @@ func (f *fakeTicketRepo) GetByID(ctx context.Context, id string) (*domain.Ticket
 		return nil, errors.New("not found")
 	}
 	cp := *t
+	linked, _ := f.ListLinked(ctx, id)
+	cp.LinkedCount = len(linked)
+	cp.LinkedReports = linked
+	subs, _ := f.ListSubtasks(ctx, id)
+	cp.Subtasks = subs
+	cp.SubtaskCount = len(subs)
 	return &cp, nil
 }
 
@@ -58,7 +72,13 @@ func (f *fakeTicketRepo) List(ctx context.Context, params domain.ListTicketsPara
 		if params.UserID != "" && t.Reporter.ID != params.UserID {
 			continue
 		}
-		out = append(out, *t)
+		if params.UserID == "" && t.ParentTicketID != nil {
+			continue
+		}
+		cp := *t
+		linked, _ := f.ListLinked(ctx, t.ID)
+		cp.LinkedCount = len(linked)
+		out = append(out, cp)
 	}
 	return out, "", false, nil
 }
@@ -66,7 +86,7 @@ func (f *fakeTicketRepo) List(ctx context.Context, params domain.ListTicketsPara
 func (f *fakeTicketRepo) CountOpen(ctx context.Context) (int, error) {
 	n := 0
 	for _, t := range f.tickets {
-		if t.Status != domain.StatusResolved {
+		if t.Status != domain.StatusResolved && t.ParentTicketID == nil {
 			n++
 		}
 	}
@@ -102,6 +122,105 @@ func (f *fakeTicketRepo) GetStatusHistory(ctx context.Context, ticketID string) 
 		out = append(out, domain.TicketStatusEvent{FromStatus: h.FromStatus, ToStatus: h.ToStatus})
 	}
 	return out, nil
+}
+
+func (f *fakeTicketRepo) ListLinked(ctx context.Context, parentID string) ([]domain.LinkedTicketSummary, error) {
+	var out []domain.LinkedTicketSummary
+	for _, t := range f.tickets {
+		if t.ParentTicketID != nil && *t.ParentTicketID == parentID {
+			out = append(out, domain.LinkedTicketSummary{
+				ID: t.ID, Description: t.Description, Status: t.Status, Reporter: t.Reporter, CreatedAt: t.CreatedAt,
+			})
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeTicketRepo) Merge(ctx context.Context, sourceID, targetID string) ([]string, error) {
+	target, ok := f.tickets[targetID]
+	if !ok {
+		return nil, errors.New("target not found")
+	}
+	if target.ParentTicketID != nil {
+		return nil, domain.ErrValidation
+	}
+	var merged []string
+	for _, t := range f.tickets {
+		if t.ID == sourceID || (t.ParentTicketID != nil && *t.ParentTicketID == sourceID) {
+			pid := targetID
+			t.ParentTicketID = &pid
+			t.Status = target.Status
+			t.ResolvedBy = target.ResolvedBy
+			merged = append(merged, t.ID)
+		}
+	}
+	if len(merged) == 0 {
+		return nil, errors.New("source not found")
+	}
+	return merged, nil
+}
+
+func (f *fakeTicketRepo) Unlink(ctx context.Context, id string) error {
+	t, ok := f.tickets[id]
+	if !ok {
+		return errors.New("not found")
+	}
+	t.ParentTicketID = nil
+	return nil
+}
+
+func (f *fakeTicketRepo) ListSubtasks(ctx context.Context, ticketID string) ([]domain.TicketSubtask, error) {
+	subs := f.subtasks[ticketID]
+	out := make([]domain.TicketSubtask, len(subs))
+	copy(out, subs)
+	return out, nil
+}
+
+func (f *fakeTicketRepo) GetSubtask(ctx context.Context, ticketID, subtaskID string) (*domain.TicketSubtask, error) {
+	for _, s := range f.subtasks[ticketID] {
+		if s.ID == subtaskID {
+			cp := s
+			return &cp, nil
+		}
+	}
+	return nil, errors.New("subtask not found")
+}
+
+func (f *fakeTicketRepo) GetSubtaskImagePath(ctx context.Context, ticketID, subtaskID string) (*string, error) {
+	return f.subtaskImagePaths[ticketID+":"+subtaskID], nil
+}
+
+func (f *fakeTicketRepo) CreateSubtask(ctx context.Context, ticketID, category string, customCategory *string, description string, imagePath *string, createdBy string) (*domain.TicketSubtask, error) {
+	f.nextSubID++
+	id := "sub-" + strconv.Itoa(f.nextSubID)
+	var imageURL *string
+	if imagePath != nil {
+		u := "/api/v1/tickets/" + ticketID + "/subtasks/" + id + "/image"
+		imageURL = &u
+		f.subtaskImagePaths[ticketID+":"+id] = imagePath
+	}
+	s := domain.TicketSubtask{
+		ID:             id,
+		TicketID:       ticketID,
+		Category:       category,
+		CustomCategory: customCategory,
+		Description:    description,
+		ImageURL:       imageURL,
+		CreatedBy:      domain.UserSummary{ID: createdBy, FullName: createdBy},
+	}
+	f.subtasks[ticketID] = append(f.subtasks[ticketID], s)
+	return &s, nil
+}
+
+func (f *fakeTicketRepo) DeleteSubtask(ctx context.Context, ticketID, subtaskID string) error {
+	list := f.subtasks[ticketID]
+	for i := range list {
+		if list[i].ID == subtaskID {
+			f.subtasks[ticketID] = append(list[:i], list[i+1:]...)
+			return nil
+		}
+	}
+	return errors.New("subtask not found")
 }
 
 // fakeAlertSvc records every alert CreateAlert/SendNotificationEmail was
@@ -367,5 +486,139 @@ func TestUpdateStatus_SameStatusIsANoOp(t *testing.T) {
 	}
 	if len(repo.lastHistory) != 0 {
 		t.Fatalf("expected no history entry for a same-status resubmission, got %+v", repo.lastHistory)
+	}
+}
+
+func TestMergeAndResolveSync(t *testing.T) {
+	repo := newFakeTicketRepo()
+	alerts := &fakeAlertSvc{}
+	svc := NewTicketService(repo, alerts, &fakeFieldMemory{})
+
+	t1, _ := svc.CreateTicket(context.Background(), &domain.CreateTicketRequest{Category: "Bug Report", Description: "Stage 2 crash"}, "user-1")
+	t2, _ := svc.CreateTicket(context.Background(), &domain.CreateTicketRequest{Category: "Bug Report", Description: "Stage 3 crash"}, "user-2")
+	t3, _ := svc.CreateTicket(context.Background(), &domain.CreateTicketRequest{Category: "Bug Report", Description: "Duplicate by user-1"}, "user-1")
+
+	if err := svc.MergeTicket(context.Background(), t1.ID, t1.ID, "admin-1"); !errors.Is(err, domain.ErrValidation) {
+		t.Fatalf("self merge should fail validation, got %v", err)
+	}
+	if err := svc.MergeTicket(context.Background(), t2.ID, t1.ID, "admin-1"); err != nil {
+		t.Fatalf("merge t2 into t1: %v", err)
+	}
+	if err := svc.MergeTicket(context.Background(), t3.ID, t1.ID, "admin-1"); err != nil {
+		t.Fatalf("merge t3 into t1: %v", err)
+	}
+
+	// Open count & AllTickets list must count only the 1 primary complaint.
+	openCnt, _ := svc.CountOpen(context.Background())
+	if openCnt != 1 {
+		t.Fatalf("expected 1 unique open complaint, got %d", openCnt)
+	}
+	page, _ := svc.ListAllTickets(context.Background(), domain.ListTicketsParams{})
+	if len(page.Items) != 1 || page.Items[0].LinkedCount != 2 {
+		t.Fatalf("expected 1 grouped row with LinkedCount=2, got %+v", page.Items)
+	}
+
+	// Updating a merged child directly is blocked to keep status in sync.
+	if err := svc.UpdateStatus(context.Background(), t2.ID, &domain.UpdateTicketStatusRequest{Status: domain.StatusResolved}, "admin-1"); !errors.Is(err, domain.ErrValidation) {
+		t.Fatalf("direct status change on child should return ErrValidation, got %v", err)
+	}
+
+	beforeResolveEmails := len(alerts.emailed)
+	note := "Fixed duplicate dialogs"
+	if err := svc.UpdateStatus(context.Background(), t1.ID, &domain.UpdateTicketStatusRequest{Status: domain.StatusResolved, Note: &note}, "admin-1"); err != nil {
+		t.Fatalf("resolve primary: %v", err)
+	}
+
+	// Child tickets must now be RESOLVED, and unique reporters (user-1, user-2) emailed once each.
+	if repo.tickets[t2.ID].Status != domain.StatusResolved || repo.tickets[t3.ID].Status != domain.StatusResolved {
+		t.Fatalf("expected linked tickets resolved, got t2=%s t3=%s", repo.tickets[t2.ID].Status, repo.tickets[t3.ID].Status)
+	}
+	sentEmails := alerts.emailed[beforeResolveEmails:]
+	if len(sentEmails) != 2 {
+		t.Fatalf("expected 2 deduplicated resolution emails (user-1 & user-2), got %d", len(sentEmails))
+	}
+
+	// Unlink t2 back to standalone.
+	if err := svc.UnlinkTicket(context.Background(), t2.ID, "admin-1"); err != nil {
+		t.Fatalf("unlink t2: %v", err)
+	}
+	if repo.tickets[t2.ID].ParentTicketID != nil {
+		t.Fatalf("expected t2 parent cleared")
+	}
+}
+
+func TestTicketSubtickets(t *testing.T) {
+	repo := newFakeTicketRepo()
+	alerts := &fakeAlertSvc{}
+	fields := &fakeFieldMemory{}
+	svc := NewTicketService(repo, alerts, fields)
+
+	t1, err := svc.CreateTicket(context.Background(), &domain.CreateTicketRequest{
+		Category:    "Pricing & OEM Workspace",
+		Description: "Stage 4 GST total mismatch",
+	}, "bid-exec-1")
+	if err != nil {
+		t.Fatalf("CreateTicket: %v", err)
+	}
+
+	// Owner creates a sub-ticket with description + screenshot (category inherits from parent if omitted).
+	img := "shot-1.png"
+	s1, err := svc.AddSubtask(context.Background(), t1.ID, &domain.CreateSubtaskRequest{
+		Description: "Another row shows wrong GST after refresh",
+		ImagePath:   &img,
+	}, "bid-exec-1", []string{"BID_EXECUTIVE"})
+	if err != nil {
+		t.Fatalf("AddSubtask by owner: %v", err)
+	}
+	if s1.Category != "Pricing & OEM Workspace" {
+		t.Fatalf("expected inherited category, got %q", s1.Category)
+	}
+	if s1.ImageURL == nil {
+		t.Fatalf("expected image_url on sub-ticket")
+	}
+
+	// Owner and Super Admin can fetch sub-ticket screenshot; unrelated user is forbidden.
+	gotPath, err := svc.GetSubtaskImagePathForRoles(context.Background(), t1.ID, s1.ID, "bid-exec-1", []string{"BID_EXECUTIVE"})
+	if err != nil || gotPath == nil || *gotPath != img {
+		t.Fatalf("expected owner to fetch sub-ticket image, got path=%v err=%v", gotPath, err)
+	}
+	if _, err := svc.GetSubtaskImagePathForRoles(context.Background(), t1.ID, s1.ID, "other-user", []string{"FINANCE"}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("expected unrelated user to be forbidden from viewing ticket image, got %v", err)
+	}
+	if _, err := svc.GetTicketForRoles(context.Background(), t1.ID, "other-user", []string{"FINANCE"}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("expected unrelated user to be forbidden from viewing ticket, got %v", err)
+	}
+
+	// Custom "Other" category validates custom_category and records it to Field Memory.
+	if _, err := svc.AddSubtask(context.Background(), t1.ID, &domain.CreateSubtaskRequest{
+		Category:    "Other",
+		Description: "Missing export button",
+	}, "bid-exec-1", []string{"BID_EXECUTIVE"}); !errors.Is(err, domain.ErrValidation) {
+		t.Fatalf("expected ErrValidation when Other lacks custom_category, got %v", err)
+	}
+	custom := "PDF Export"
+	if _, err := svc.AddSubtask(context.Background(), t1.ID, &domain.CreateSubtaskRequest{
+		Category:       "Other",
+		CustomCategory: &custom,
+		Description:    "Missing export button",
+	}, "bid-exec-1", []string{"BID_EXECUTIVE"}); err != nil {
+		t.Fatalf("expected valid Other sub-ticket, got %v", err)
+	}
+	if got := fields.lastEntries["ticket_category_other"]; len(got) != 1 || got[0] != custom {
+		t.Fatalf("expected custom category remembered in Field Memory, got %v", got)
+	}
+
+	// Super Admin can add a sub-ticket; unrelated user cannot delete owner's sub-ticket.
+	if _, err := svc.AddSubtask(context.Background(), t1.ID, &domain.CreateSubtaskRequest{
+		Category:    "Bug Report",
+		Description: "Reproduced on staging too",
+	}, "sadmin-1", []string{"SUPER_ADMIN"}); err != nil {
+		t.Fatalf("SUPER_ADMIN should be able to add sub-ticket: %v", err)
+	}
+	if err := svc.DeleteSubtask(context.Background(), t1.ID, s1.ID, "other-user", []string{"FINANCE"}); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("expected ErrForbidden deleting another user's sub-ticket, got %v", err)
+	}
+	if err := svc.DeleteSubtask(context.Background(), t1.ID, s1.ID, "bid-exec-1", []string{"BID_EXECUTIVE"}); err != nil {
+		t.Fatalf("creator should delete own sub-ticket: %v", err)
 	}
 }

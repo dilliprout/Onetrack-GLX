@@ -27,10 +27,31 @@ func (r *postgresTicketRepo) Create(ctx context.Context, t *domain.Ticket) error
 }
 
 const ticketSelectColumns = `
-	t.id, t.category, t.custom_category, t.description, t.status, t.image_path,
+	t.id, t.parent_ticket_id, t.category, t.custom_category, t.description, t.status, t.image_path,
 	t.created_at, t.updated_at, t.resolved_at,
 	t.user_id, COALESCE(reporter.full_name, reporter.username, 'Deleted user'), COALESCE(reporter.username, ''),
-	t.resolved_by, COALESCE(resolver.full_name, resolver.username, ''), COALESCE(resolver.username, '')
+	t.resolved_by, COALESCE(resolver.full_name, resolver.username, ''), COALESCE(resolver.username, ''),
+	COALESCE(agg.cnt, 0), COALESCE(agg.names, ARRAY[]::TEXT[]),
+	COALESCE(sub_agg.cnt, 0)
+`
+
+const ticketFromClause = `
+	FROM feedback.tickets t
+	LEFT JOIN auth.users reporter ON reporter.id = t.user_id
+	LEFT JOIN auth.users resolver ON resolver.id = t.resolved_by
+	LEFT JOIN LATERAL (
+		SELECT
+			COUNT(*)::int AS cnt,
+			ARRAY_AGG(COALESCE(NULLIF(cu.full_name, ''), cu.username, 'Unknown') ORDER BY ct.created_at ASC) AS names
+		FROM feedback.tickets ct
+		LEFT JOIN auth.users cu ON cu.id = ct.user_id
+		WHERE ct.parent_ticket_id = t.id
+	) agg ON true
+	LEFT JOIN LATERAL (
+		SELECT COUNT(*)::int AS cnt
+		FROM feedback.ticket_subtasks st
+		WHERE st.ticket_id = t.id
+	) sub_agg ON true
 `
 
 func scanTicket(row interface {
@@ -42,10 +63,12 @@ func scanTicket(row interface {
 	var resolvedByID *string
 	var resolverFullName, resolverUsername string
 	if err := row.Scan(
-		&it.ID, &it.Category, &it.CustomCategory, &it.Description, &it.Status, &imagePath,
+		&it.ID, &it.ParentTicketID, &it.Category, &it.CustomCategory, &it.Description, &it.Status, &imagePath,
 		&it.CreatedAt, &it.UpdatedAt, &it.ResolvedAt,
 		&reporterID, &it.Reporter.FullName, &it.Reporter.Username,
 		&resolvedByID, &resolverFullName, &resolverUsername,
+		&it.LinkedCount, &it.AffectedNames,
+		&it.SubtaskCount,
 	); err != nil {
 		return nil, err
 	}
@@ -64,14 +87,24 @@ func scanTicket(row interface {
 }
 
 func (r *postgresTicketRepo) GetByID(ctx context.Context, id string) (*domain.TicketResponse, error) {
-	row := r.pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT %s
-		FROM feedback.tickets t
-		LEFT JOIN auth.users reporter ON reporter.id = t.user_id
-		LEFT JOIN auth.users resolver ON resolver.id = t.resolved_by
-		WHERE t.id = $1
-	`, ticketSelectColumns), id)
-	return scanTicket(row)
+	row := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT %s %s WHERE t.id = $1`, ticketSelectColumns, ticketFromClause), id)
+	it, err := scanTicket(row)
+	if err != nil {
+		return nil, err
+	}
+	if it.ParentTicketID == nil && it.LinkedCount > 0 {
+		linked, err := r.ListLinked(ctx, it.ID)
+		if err != nil {
+			return nil, err
+		}
+		it.LinkedReports = linked
+	}
+	subtasks, err := r.ListSubtasks(ctx, it.ID)
+	if err != nil {
+		return nil, err
+	}
+	it.Subtasks = subtasks
+	return it, nil
 }
 
 func (r *postgresTicketRepo) GetImagePath(ctx context.Context, id string) (*string, error) {
@@ -85,17 +118,15 @@ func (r *postgresTicketRepo) GetImagePath(ctx context.Context, id string) (*stri
 func (r *postgresTicketRepo) List(ctx context.Context, params domain.ListTicketsParams) ([]domain.TicketResponse, string, bool, error) {
 	limit := pagination.PageSize(params.Limit, 30, 200)
 
-	query := fmt.Sprintf(`
-		SELECT %s
-		FROM feedback.tickets t
-		LEFT JOIN auth.users reporter ON reporter.id = t.user_id
-		LEFT JOIN auth.users resolver ON resolver.id = t.resolved_by
-		WHERE 1=1`, ticketSelectColumns)
+	query := fmt.Sprintf(`SELECT %s %s WHERE 1=1`, ticketSelectColumns, ticketFromClause)
 	args := []interface{}{}
 
 	if params.UserID != "" {
 		args = append(args, params.UserID)
 		query += fmt.Sprintf(" AND t.user_id = $%d", len(args))
+	} else {
+		// Super Admin queue shows one row per unique complaint (merged child reports stay nested inside their primary).
+		query += " AND t.parent_ticket_id IS NULL"
 	}
 	if params.Status != "" {
 		args = append(args, params.Status)
@@ -151,7 +182,7 @@ func (r *postgresTicketRepo) List(ctx context.Context, params domain.ListTickets
 
 func (r *postgresTicketRepo) CountOpen(ctx context.Context) (int, error) {
 	var count int
-	err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM feedback.tickets WHERE status != $1`, domain.StatusResolved).Scan(&count)
+	err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM feedback.tickets WHERE status != $1 AND parent_ticket_id IS NULL`, domain.StatusResolved).Scan(&count)
 	return count, err
 }
 
@@ -210,4 +241,191 @@ func (r *postgresTicketRepo) GetStatusHistory(ctx context.Context, ticketID stri
 		events = append(events, e)
 	}
 	return events, rows.Err()
+}
+
+func (r *postgresTicketRepo) ListLinked(ctx context.Context, parentID string) ([]domain.LinkedTicketSummary, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT t.id, t.description, t.status, t.image_path, t.created_at,
+		       t.user_id, COALESCE(NULLIF(u.full_name, ''), u.username, 'Deleted user'), COALESCE(u.username, '')
+		FROM feedback.tickets t
+		LEFT JOIN auth.users u ON u.id = t.user_id
+		WHERE t.parent_ticket_id = $1
+		ORDER BY t.created_at ASC, t.id ASC
+	`, parentID)
+	if err != nil {
+		return nil, fmt.Errorf("list linked tickets: %w", err)
+	}
+	defer rows.Close()
+
+	out := []domain.LinkedTicketSummary{}
+	for rows.Next() {
+		var s domain.LinkedTicketSummary
+		var imagePath *string
+		if err := rows.Scan(&s.ID, &s.Description, &s.Status, &imagePath, &s.CreatedAt, &s.Reporter.ID, &s.Reporter.FullName, &s.Reporter.Username); err != nil {
+			return nil, fmt.Errorf("scan linked ticket: %w", err)
+		}
+		if imagePath != nil {
+			url := "/api/v1/tickets/" + s.ID + "/image"
+			s.ImageURL = &url
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (r *postgresTicketRepo) Merge(ctx context.Context, sourceID, targetID string) ([]string, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var targetParent *string
+	var targetStatus string
+	var targetResolvedBy *string
+	var targetResolvedAt interface{}
+	if err := tx.QueryRow(ctx, `
+		SELECT parent_ticket_id, status, resolved_by, resolved_at
+		FROM feedback.tickets
+		WHERE id = $1
+		FOR UPDATE
+	`, targetID).Scan(&targetParent, &targetStatus, &targetResolvedBy, &targetResolvedAt); err != nil {
+		return nil, fmt.Errorf("load target ticket: %w", err)
+	}
+	if targetParent != nil {
+		return nil, fmt.Errorf("%w: target ticket is already merged into another complaint", domain.ErrValidation)
+	}
+
+	rows, err := tx.Query(ctx, `
+		UPDATE feedback.tickets
+		SET parent_ticket_id = $1,
+		    status = $2,
+		    resolved_by = $3,
+		    resolved_at = $4,
+		    updated_at = NOW()
+		WHERE id = $5 OR parent_ticket_id = $5
+		RETURNING id
+	`, targetID, targetStatus, targetResolvedBy, targetResolvedAt, sourceID)
+	if err != nil {
+		return nil, fmt.Errorf("merge tickets: %w", err)
+	}
+	defer rows.Close()
+
+	var mergedIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		mergedIDs = append(mergedIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(mergedIDs) == 0 {
+		return nil, fmt.Errorf("source ticket not found")
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return mergedIDs, nil
+}
+
+func (r *postgresTicketRepo) Unlink(ctx context.Context, id string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE feedback.tickets
+		SET parent_ticket_id = NULL, updated_at = NOW()
+		WHERE id = $1
+	`, id)
+	return err
+}
+
+const subtaskSelectCols = `
+	st.id, st.ticket_id, COALESCE(NULLIF(st.category, ''), t_parent.category, ''), st.custom_category,
+	st.title, st.image_path, st.created_at, st.updated_at,
+	st.created_by, COALESCE(NULLIF(cu.full_name, ''), cu.username, 'Unknown'), COALESCE(cu.username, '')
+`
+
+func scanSubtask(row interface{ Scan(...interface{}) error }) (*domain.TicketSubtask, error) {
+	var s domain.TicketSubtask
+	var imagePath *string
+	var createdByID string
+	if err := row.Scan(
+		&s.ID, &s.TicketID, &s.Category, &s.CustomCategory,
+		&s.Description, &imagePath, &s.CreatedAt, &s.UpdatedAt,
+		&createdByID, &s.CreatedBy.FullName, &s.CreatedBy.Username,
+	); err != nil {
+		return nil, err
+	}
+	s.CreatedBy.ID = createdByID
+	if imagePath != nil {
+		url := "/api/v1/tickets/" + s.TicketID + "/subtasks/" + s.ID + "/image"
+		s.ImageURL = &url
+	}
+	return &s, nil
+}
+
+func (r *postgresTicketRepo) ListSubtasks(ctx context.Context, ticketID string) ([]domain.TicketSubtask, error) {
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+		SELECT %s
+		FROM feedback.ticket_subtasks st
+		LEFT JOIN feedback.tickets t_parent ON t_parent.id = st.ticket_id
+		LEFT JOIN auth.users cu ON cu.id = st.created_by
+		WHERE st.ticket_id = $1
+		ORDER BY st.created_at ASC, st.id ASC
+	`, subtaskSelectCols), ticketID)
+	if err != nil {
+		return nil, fmt.Errorf("list ticket subtasks: %w", err)
+	}
+	defer rows.Close()
+
+	out := []domain.TicketSubtask{}
+	for rows.Next() {
+		s, err := scanSubtask(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan ticket subtask: %w", err)
+		}
+		out = append(out, *s)
+	}
+	return out, rows.Err()
+}
+
+func (r *postgresTicketRepo) GetSubtask(ctx context.Context, ticketID, subtaskID string) (*domain.TicketSubtask, error) {
+	row := r.pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT %s
+		FROM feedback.ticket_subtasks st
+		LEFT JOIN feedback.tickets t_parent ON t_parent.id = st.ticket_id
+		LEFT JOIN auth.users cu ON cu.id = st.created_by
+		WHERE st.ticket_id = $1 AND st.id = $2
+	`, subtaskSelectCols), ticketID, subtaskID)
+	return scanSubtask(row)
+}
+
+func (r *postgresTicketRepo) GetSubtaskImagePath(ctx context.Context, ticketID, subtaskID string) (*string, error) {
+	var path *string
+	err := r.pool.QueryRow(ctx, `SELECT image_path FROM feedback.ticket_subtasks WHERE ticket_id = $1 AND id = $2`, ticketID, subtaskID).Scan(&path)
+	return path, err
+}
+
+func (r *postgresTicketRepo) CreateSubtask(ctx context.Context, ticketID, category string, customCategory *string, description string, imagePath *string, createdBy string) (*domain.TicketSubtask, error) {
+	var id string
+	if err := r.pool.QueryRow(ctx, `
+		INSERT INTO feedback.ticket_subtasks (ticket_id, category, custom_category, title, image_path, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id
+	`, ticketID, category, customCategory, description, imagePath, createdBy).Scan(&id); err != nil {
+		return nil, fmt.Errorf("create sub-ticket: %w", err)
+	}
+	return r.GetSubtask(ctx, ticketID, id)
+}
+
+func (r *postgresTicketRepo) DeleteSubtask(ctx context.Context, ticketID, subtaskID string) error {
+	ct, err := r.pool.Exec(ctx, `DELETE FROM feedback.ticket_subtasks WHERE ticket_id = $1 AND id = $2`, ticketID, subtaskID)
+	if err != nil {
+		return fmt.Errorf("delete sub-ticket: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return fmt.Errorf("sub-ticket not found")
+	}
+	return nil
 }

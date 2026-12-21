@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { Loader2, Inbox, Ticket as TicketIcon, ChevronDown } from 'lucide-react'
+import { Loader2, Inbox, Ticket as TicketIcon, ChevronDown, Users, CornerDownRight } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -154,6 +154,10 @@ export function TicketsPage() {
             const dayLabel = dateGroupLabel(t.created_at)
             const prevDayLabel = i > 0 ? dateGroupLabel(tickets[i - 1].created_at) : null
             const isNewDay = dayLabel !== prevDayLabel
+            const totalReports = 1 + (t.linked_count || 0)
+            const affectedList = [t.reporter?.full_name || t.reporter?.username, ...(t.affected_names || [])]
+              .filter(Boolean)
+              .filter((name, idx, arr) => arr.indexOf(name) === idx)
             return (
               <div key={t.id}>
                 {isNewDay && (
@@ -172,10 +176,25 @@ export function TicketsPage() {
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${chip.bg} ${chip.text} ${chip.border}`}>
                         {label}
                       </span>
+                      {t.linked_count > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900 shrink-0">
+                          <Users className="size-3" /> {totalReports} Reports Combined
+                        </span>
+                      )}
+                      {t.subtask_count > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-violet-100 text-violet-800 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-900 shrink-0">
+                          <CornerDownRight className="size-3" /> {t.subtask_count} Sub-ticket{t.subtask_count === 1 ? '' : 's'}
+                        </span>
+                      )}
                       <span className="text-xs font-medium text-foreground">{t.reporter?.full_name || t.reporter?.username}</span>
                       <span className="text-xs text-muted-foreground">{formatTime(t.created_at)}</span>
                     </div>
                     <p className="text-sm text-foreground truncate">{t.description}</p>
+                    {t.linked_count > 0 && affectedList.length > 0 && (
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        <span className="font-semibold text-foreground/80">Affected Users:</span> {affectedList.join(', ')}
+                      </p>
+                    )}
                   </div>
                   <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${TICKET_STATUS_CLASSES[t.status]}`}>
                     {TICKET_STATUS_LABELS[t.status] || t.status}

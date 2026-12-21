@@ -24,6 +24,14 @@ type TicketRepository interface {
 	UpdateStatus(ctx context.Context, id string, status string, resolvedBy *string) error
 	AddStatusHistory(ctx context.Context, event *TicketStatusHistoryInsert) error
 	GetStatusHistory(ctx context.Context, ticketID string) ([]TicketStatusEvent, error)
+	ListLinked(ctx context.Context, parentID string) ([]LinkedTicketSummary, error)
+	Merge(ctx context.Context, sourceID, targetID string) ([]string, error)
+	Unlink(ctx context.Context, id string) error
+	ListSubtasks(ctx context.Context, ticketID string) ([]TicketSubtask, error)
+	CreateSubtask(ctx context.Context, ticketID, category string, customCategory *string, description string, imagePath *string, createdBy string) (*TicketSubtask, error)
+	GetSubtask(ctx context.Context, ticketID, subtaskID string) (*TicketSubtask, error)
+	GetSubtaskImagePath(ctx context.Context, ticketID, subtaskID string) (*string, error)
+	DeleteSubtask(ctx context.Context, ticketID, subtaskID string) error
 }
 
 type TicketService interface {
@@ -31,13 +39,21 @@ type TicketService interface {
 	// GetTicket enforces the ownership rule: the reporter or a Super Admin —
 	// callers pass the requester's id and whether they're a Super Admin.
 	GetTicket(ctx context.Context, id string, requesterID string, isSuperAdmin bool) (*TicketResponse, error)
+	GetTicketForRoles(ctx context.Context, id string, requesterID string, requesterRoles []string) (*TicketResponse, error)
 	// GetTicketImagePath enforces the same owner-or-Super-Admin rule as
 	// GetTicket, then returns the raw on-disk path to serve — nil, nil if
 	// the ticket has no attachment.
 	GetTicketImagePath(ctx context.Context, id string, requesterID string, isSuperAdmin bool) (*string, error)
+	GetTicketImagePathForRoles(ctx context.Context, id string, requesterID string, requesterRoles []string) (*string, error)
 	ListMyTickets(ctx context.Context, userID string, params ListTicketsParams) (*TicketListPage, error)
 	ListAllTickets(ctx context.Context, params ListTicketsParams) (*TicketListPage, error)
 	UpdateStatus(ctx context.Context, id string, req *UpdateTicketStatusRequest, actorID string) error
 	GetStatusHistory(ctx context.Context, id string, requesterID string, isSuperAdmin bool) ([]TicketStatusEvent, error)
+	GetStatusHistoryForRoles(ctx context.Context, id string, requesterID string, requesterRoles []string) ([]TicketStatusEvent, error)
 	CountOpen(ctx context.Context) (int, error)
+	MergeTicket(ctx context.Context, sourceID, targetID, actorID string) error
+	UnlinkTicket(ctx context.Context, id, actorID string) error
+	AddSubtask(ctx context.Context, ticketID string, req *CreateSubtaskRequest, actorID string, actorRoles []string) (*TicketSubtask, error)
+	GetSubtaskImagePathForRoles(ctx context.Context, ticketID, subtaskID, requesterID string, requesterRoles []string) (*string, error)
+	DeleteSubtask(ctx context.Context, ticketID, subtaskID string, actorID string, actorRoles []string) error
 }

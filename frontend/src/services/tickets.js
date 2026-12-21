@@ -68,3 +68,38 @@ export async function getOpenTicketCount() {
   const data = await res.json()
   return { ok: res.ok, status: res.status, ...data }
 }
+
+// ── Group / ungroup duplicate bug reports (Super Admin) ─────────────────────
+export async function mergeTicket(sourceId, targetTicketId) {
+  const res = await apiFetch(`${BASE}/${sourceId}/merge`, {
+    method: 'POST',
+    body: JSON.stringify({ target_ticket_id: targetTicketId }),
+  })
+  const data = await res.json()
+  return { ok: res.ok, status: res.status, ...data }
+}
+
+export async function unlinkTicket(id) {
+  const res = await apiFetch(`${BASE}/${id}/unlink`, { method: 'POST' })
+  const data = await res.json()
+  return { ok: res.ok, status: res.status, ...data }
+}
+
+// ── Sub-tickets inside a ticket (same FormData shape as createTicket) ────────
+export async function addTicketSubtask(ticketId, { category, custom_category, description, image }) {
+  const body = new FormData()
+  if (category) body.set('category', category)
+  if (custom_category) body.set('custom_category', custom_category)
+  body.set('description', description)
+  if (image) body.set('image', image, image.name || 'screenshot.png')
+
+  const res = await apiFetch(`${BASE}/${ticketId}/subtasks`, { method: 'POST', body })
+  const data = await res.json()
+  return { ok: res.ok, status: res.status, ...data }
+}
+
+export async function deleteTicketSubtask(ticketId, subtaskId) {
+  const res = await apiFetch(`${BASE}/${ticketId}/subtasks/${subtaskId}`, { method: 'DELETE' })
+  const data = await res.json()
+  return { ok: res.ok, status: res.status, ...data }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ChevronDown, Loader2, MessageSquarePlus, Inbox, ImagePlus, X, Camera } from 'lucide-react'
+import { ChevronDown, Loader2, MessageSquarePlus, Inbox, ImagePlus, X, Camera, CornerDownRight } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -249,7 +249,10 @@ export function FeedbackPage() {
       </form>
 
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-foreground">My Tickets</h2>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <h2 className="text-sm font-semibold text-foreground">My Tickets</h2>
+          <span className="text-[11px] text-muted-foreground">Click any ticket to view details or add sub-tickets</span>
+        </div>
         {loadingTickets ? (
           <div className="flex justify-center py-8"><Loader2 className="size-5 animate-spin text-primary" /></div>
         ) : tickets.length === 0 ? (
@@ -273,6 +276,16 @@ export function FeedbackPage() {
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${chip.bg} ${chip.text} ${chip.border}`}>
                         {label}
                       </span>
+                      {t.parent_ticket_id && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-900 shrink-0">
+                          Grouped
+                        </span>
+                      )}
+                      {t.subtask_count > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border bg-violet-100 text-violet-800 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-900 shrink-0">
+                          <CornerDownRight className="size-3" /> {t.subtask_count} Sub-ticket{t.subtask_count === 1 ? '' : 's'}
+                        </span>
+                      )}
                       <span className="text-xs text-muted-foreground">{formatDate(t.created_at)}</span>
                     </div>
                     <p className="text-sm text-foreground truncate">{t.description}</p>
@@ -292,6 +305,7 @@ export function FeedbackPage() {
         onOpenChange={(v) => !v && setSelectedTicketId(null)}
         ticketId={selectedTicketId}
         canManage={false}
+        onChanged={loadMyTickets}
       />
     </div>
   )

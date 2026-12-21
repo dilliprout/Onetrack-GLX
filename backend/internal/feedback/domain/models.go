@@ -48,23 +48,54 @@ type UserSummary struct {
 	Username string `json:"username"`
 }
 
+// LinkedTicketSummary describes a duplicate report grouped under a primary complaint.
+type LinkedTicketSummary struct {
+	ID          string      `json:"id"`
+	Description string      `json:"description"`
+	Status      string      `json:"status"`
+	ImageURL    *string     `json:"image_url,omitempty"`
+	Reporter    UserSummary `json:"reporter"`
+	CreatedAt   time.Time   `json:"created_at"`
+}
+
+// TicketSubtask represents a sub-ticket created inside a ticket — same fields
+// as writing a ticket (category, optional custom category, description, and
+// optional screenshot).
+type TicketSubtask struct {
+	ID             string      `json:"id"`
+	TicketID       string      `json:"ticket_id"`
+	Category       string      `json:"category"`
+	CustomCategory *string     `json:"custom_category,omitempty"`
+	Description    string      `json:"description"`
+	ImageURL       *string     `json:"image_url,omitempty"`
+	CreatedBy      UserSummary `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 // TicketResponse is the fully-resolved, client-facing shape — reporter and
 // resolver names joined in at read time, same convention the bid module's
 // audit trail already uses.
 type TicketResponse struct {
 	ID             string  `json:"id"`
+	ParentTicketID *string `json:"parent_ticket_id,omitempty"`
 	Category       string  `json:"category"`
 	CustomCategory *string `json:"custom_category,omitempty"`
 	Description    string  `json:"description"`
 	Status         string  `json:"status"`
 	// ImageURL is the servable route (/api/v1/tickets/:id/image), derived
 	// from whether the row has an ImagePath — never the raw disk path.
-	ImageURL   *string      `json:"image_url,omitempty"`
-	Reporter   UserSummary  `json:"reporter"`
-	ResolvedBy *UserSummary `json:"resolved_by,omitempty"`
-	ResolvedAt *time.Time   `json:"resolved_at,omitempty"`
-	CreatedAt  time.Time    `json:"created_at"`
-	UpdatedAt  time.Time    `json:"updated_at"`
+	ImageURL              *string               `json:"image_url,omitempty"`
+	Reporter              UserSummary           `json:"reporter"`
+	ResolvedBy            *UserSummary          `json:"resolved_by,omitempty"`
+	ResolvedAt            *time.Time            `json:"resolved_at,omitempty"`
+	LinkedCount           int                   `json:"linked_count"`
+	AffectedNames         []string              `json:"affected_names,omitempty"`
+	LinkedReports []LinkedTicketSummary `json:"linked_reports,omitempty"`
+	SubtaskCount  int                   `json:"subtask_count"`
+	Subtasks      []TicketSubtask       `json:"subtasks,omitempty"`
+	CreatedAt             time.Time             `json:"created_at"`
+	UpdatedAt             time.Time             `json:"updated_at"`
 }
 
 type TicketStatusEvent struct {
@@ -99,12 +130,24 @@ type UpdateTicketStatusRequest struct {
 	Note   *string `json:"note"`
 }
 
+type MergeTicketRequest struct {
+	TargetTicketID string `json:"target_ticket_id" binding:"required"`
+}
+
+type CreateSubtaskRequest struct {
+	Category       string  `json:"category"`
+	CustomCategory *string `json:"custom_category"`
+	Description    string  `json:"description"`
+	ImagePath      *string `json:"-"`
+}
+
 // ListTicketsParams drives both "my tickets" (UserID set) and the Super
 // Admin list (UserID empty, optional Status/Category filter). Cursor paging
 // mirrors Action Ledger's — same reasoning: OFFSET degrades as the table
 // grows, and tickets are exactly the kind of table that only grows.
 type ListTicketsParams struct {
 	UserID   string
+	Roles    []string
 	Status   string
 	Category string
 	Limit    int

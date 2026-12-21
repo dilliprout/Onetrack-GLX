@@ -55,11 +55,18 @@ func RegisterTicketRoutes(rg *gin.RouterGroup, h *TicketHandler, authMiddleware 
 		tickets.GET("/:id/history", h.GetTicketHistory)
 		tickets.GET("/:id/image", h.GetTicketImage)
 
+		// Sub-tickets inside a ticket (same fields as a ticket: category, description, optional screenshot).
+		tickets.POST("/:id/subtasks", h.AddSubtask)
+		tickets.GET("/:id/subtasks/:subId/image", h.GetSubtaskImage)
+		tickets.DELETE("/:id/subtasks/:subId", h.DeleteSubtask)
+
 		// Triage is Super Admin only — same one-line gate Bulk Import
 		// already uses, nothing new to build for it.
 		tickets.GET("", authMiddleware.RequireRole("SUPER_ADMIN"), h.ListAllTickets)
 		tickets.GET("/open-count", authMiddleware.RequireRole("SUPER_ADMIN"), h.CountOpen)
 		tickets.PATCH("/:id/status", authMiddleware.RequireRole("SUPER_ADMIN"), h.UpdateStatus)
+		tickets.POST("/:id/merge", authMiddleware.RequireRole("SUPER_ADMIN"), h.MergeTicket)
+		tickets.POST("/:id/unlink", authMiddleware.RequireRole("SUPER_ADMIN"), h.UnlinkTicket)
 	}
 }
 
@@ -172,8 +179,7 @@ func (h *TicketHandler) saveTicketImage(fh *multipart.FileHeader) (string, error
 func (h *TicketHandler) GetTicketImage(c *gin.Context) {
 	id := c.Param("id")
 	userID := c.GetString("user_id")
-	isSuperAdmin := hasRole(c, "SUPER_ADMIN")
-	path, err := h.svc.GetTicketImagePath(c.Request.Context(), id, userID, isSuperAdmin)
+	path, err := h.svc.GetTicketImagePathForRoles(c.Request.Context(), id, userID, actorRolesFromCtx(c))
 	if err != nil {
 		if errors.Is(err, domain.ErrForbidden) {
 			response.Forbidden(c, "You can only view your own feedback")
@@ -191,7 +197,9 @@ func (h *TicketHandler) GetTicketImage(c *gin.Context) {
 
 func (h *TicketHandler) ListMyTickets(c *gin.Context) {
 	userID := c.GetString("user_id")
-	page, err := h.svc.ListMyTickets(c.Request.Context(), userID, parseListParams(c))
+	params := parseListParams(c)
+	params.Roles = actorRolesFromCtx(c)
+	page, err := h.svc.ListMyTickets(c.Request.Context(), userID, params)
 	respondPage(c, page, err)
 }
 
@@ -235,8 +243,7 @@ func parseListParams(c *gin.Context) domain.ListTicketsParams {
 func (h *TicketHandler) GetTicket(c *gin.Context) {
 	id := c.Param("id")
 	userID := c.GetString("user_id")
-	isSuperAdmin := hasRole(c, "SUPER_ADMIN")
-	ticket, err := h.svc.GetTicket(c.Request.Context(), id, userID, isSuperAdmin)
+	ticket, err := h.svc.GetTicketForRoles(c.Request.Context(), id, userID, actorRolesFromCtx(c))
 	if err != nil {
 		if errors.Is(err, domain.ErrForbidden) {
 			response.Forbidden(c, "You can only view your own feedback")
@@ -251,8 +258,7 @@ func (h *TicketHandler) GetTicket(c *gin.Context) {
 func (h *TicketHandler) GetTicketHistory(c *gin.Context) {
 	id := c.Param("id")
 	userID := c.GetString("user_id")
-	isSuperAdmin := hasRole(c, "SUPER_ADMIN")
-	history, err := h.svc.GetStatusHistory(c.Request.Context(), id, userID, isSuperAdmin)
+	history, err := h.svc.GetStatusHistoryForRoles(c.Request.Context(), id, userID, actorRolesFromCtx(c))
 	if err != nil {
 		if errors.Is(err, domain.ErrForbidden) {
 			response.Forbidden(c, "You can only view your own feedback")
@@ -292,10 +298,119 @@ func (h *TicketHandler) CountOpen(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Open ticket count retrieved", gin.H{"open_count": count})
 }
 
-func hasRole(c *gin.Context, role string) bool {
+func (h *TicketHandler) MergeTicket(c *gin.Context) {
+	id := c.Param("id")
+	var req domain.MergeTicketRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, err.Error(), nil)
+		return
+	}
+	actorID := c.GetString("user_id")
+	if err := h.svc.MergeTicket(c.Request.Context(), id, req.TargetTicketID, actorID); err != nil {
+		if errors.Is(err, domain.ErrValidation) {
+			response.BadRequest(c, err.Error(), nil)
+			return
+		}
+		response.NotFound(c, "Ticket not found")
+		return
+	}
+	response.Success(c, http.StatusOK, "Ticket merged into primary complaint", nil)
+}
+
+func (h *TicketHandler) UnlinkTicket(c *gin.Context) {
+	id := c.Param("id")
+	actorID := c.GetString("user_id")
+	if err := h.svc.UnlinkTicket(c.Request.Context(), id, actorID); err != nil {
+		if errors.Is(err, domain.ErrValidation) {
+			response.BadRequest(c, err.Error(), nil)
+			return
+		}
+		response.NotFound(c, "Ticket not found")
+		return
+	}
+	response.Success(c, http.StatusOK, "Report unlinked from primary complaint", nil)
+}
+
+func (h *TicketHandler) AddSubtask(c *gin.Context) {
+	id := c.Param("id")
+	req := domain.CreateSubtaskRequest{
+		Category:    c.PostForm("category"),
+		Description: c.PostForm("description"),
+	}
+	if v := c.PostForm("custom_category"); v != "" {
+		req.CustomCategory = &v
+	}
+	if req.Description == "" {
+		response.BadRequest(c, "description is required", nil)
+		return
+	}
+
+	if fh, err := c.FormFile("image"); err == nil {
+		path, saveErr := h.saveTicketImage(fh)
+		if saveErr != nil {
+			response.BadRequest(c, saveErr.Error(), nil)
+			return
+		}
+		req.ImagePath = &path
+	}
+
+	subtask, err := h.svc.AddSubtask(c.Request.Context(), id, &req, c.GetString("user_id"), actorRolesFromCtx(c))
+	if err != nil {
+		if errors.Is(err, domain.ErrForbidden) {
+			response.Forbidden(c, "You do not have access to add sub-tickets on this ticket")
+			return
+		}
+		if errors.Is(err, domain.ErrValidation) {
+			response.BadRequest(c, err.Error(), nil)
+			return
+		}
+		response.NotFound(c, "Ticket not found")
+		return
+	}
+	response.Success(c, http.StatusCreated, "Sub-ticket added", subtask)
+}
+
+func (h *TicketHandler) GetSubtaskImage(c *gin.Context) {
+	id := c.Param("id")
+	subID := c.Param("subId")
+	path, err := h.svc.GetSubtaskImagePathForRoles(c.Request.Context(), id, subID, c.GetString("user_id"), actorRolesFromCtx(c))
+	if err != nil {
+		if errors.Is(err, domain.ErrForbidden) {
+			response.Forbidden(c, "You can only view your own feedback")
+			return
+		}
+		response.NotFound(c, "Sub-ticket not found")
+		return
+	}
+	if path == nil {
+		response.NotFound(c, "This sub-ticket has no image")
+		return
+	}
+	c.File(filepath.Join(h.uploadDir, *path))
+}
+
+func (h *TicketHandler) DeleteSubtask(c *gin.Context) {
+	id := c.Param("id")
+	subID := c.Param("subId")
+	if err := h.svc.DeleteSubtask(c.Request.Context(), id, subID, c.GetString("user_id"), actorRolesFromCtx(c)); err != nil {
+		if errors.Is(err, domain.ErrForbidden) {
+			response.Forbidden(c, "Only the sub-ticket creator or Super Admin can delete this sub-ticket")
+			return
+		}
+		response.NotFound(c, "Sub-ticket not found")
+		return
+	}
+	response.Success(c, http.StatusOK, "Sub-ticket deleted", nil)
+}
+
+func actorRolesFromCtx(c *gin.Context) []string {
 	rolesVal, _ := c.Get("roles")
 	roles, _ := rolesVal.([]string)
-	for _, r := range roles {
+	return roles
+}
+
+func hasRole(c *gin.Context, role string) bool {
+	for _, r := range actorRolesFromCtx(c) {
 		if r == role {
 			return true
 		}
