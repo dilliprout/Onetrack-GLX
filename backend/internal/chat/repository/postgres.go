@@ -61,6 +61,9 @@ func (r *postgresChatRepo) CreateMessage(ctx context.Context, msg *domain.ChatMe
 		WHERE u.id = $1
 	`
 	_ = r.pool.QueryRow(ctx, senderQuery, msg.SenderID).Scan(&msg.SenderName, &msg.SenderEmail, &msg.SenderRole)
+	msg.DeliveryStatus = "SENT"
+	msg.ReadCount = 0
+	msg.ReadBy = []domain.MessageReadReceipt{}
 
 	return nil
 }
@@ -136,13 +139,97 @@ func (r *postgresChatRepo) GetMessagesByBidID(ctx context.Context, bidID string,
 			msg.Attachments = []domain.AttachmentMeta{}
 		}
 
+		msg.DeliveryStatus = "SENT"
+		msg.ReadCount = 0
+		msg.ReadBy = []domain.MessageReadReceipt{}
+
 		messages = append(messages, &msg)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read chat messages: %w", err)
 	}
 
+	if len(messages) > 0 {
+		msgIDs := make([]string, len(messages))
+		byID := make(map[string]*domain.ChatMessage, len(messages))
+		for i, m := range messages {
+			msgIDs[i] = m.ID
+			byID[m.ID] = m
+		}
+		receiptQuery := `
+			SELECT rr.message_id, rr.user_id,
+			       COALESCE(NULLIF(u.full_name, ''), u.username, 'User') AS full_name,
+			       COALESCE(u.username, '') AS username,
+			       COALESCE(
+			         (SELECT ro.name FROM auth.user_roles ur JOIN auth.roles ro ON ro.id = ur.role_id WHERE ur.user_id = u.id ORDER BY ur.is_primary DESC, ur.role_order ASC LIMIT 1),
+			         'MEMBER'
+			       ) AS role,
+			       rr.read_at
+			FROM bid.tender_chat_read_receipts rr
+			JOIN bid.tender_chat_messages m ON m.id = rr.message_id
+			LEFT JOIN auth.users u ON u.id = rr.user_id
+			WHERE rr.message_id = ANY($1)
+			  AND rr.user_id <> m.sender_id
+			ORDER BY rr.read_at ASC, full_name ASC
+		`
+		rRows, err := r.pool.Query(ctx, receiptQuery, msgIDs)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read chat receipts: %w", err)
+		}
+		defer rRows.Close()
+		for rRows.Next() {
+			var msgID string
+			var rec domain.MessageReadReceipt
+			if err := rRows.Scan(&msgID, &rec.UserID, &rec.FullName, &rec.Username, &rec.Role, &rec.ReadAt); err != nil {
+				return nil, fmt.Errorf("failed to scan chat receipt: %w", err)
+			}
+			if target, ok := byID[msgID]; ok {
+				target.ReadBy = append(target.ReadBy, rec)
+				target.ReadCount = len(target.ReadBy)
+				target.DeliveryStatus = "READ"
+			}
+		}
+		if err := rRows.Err(); err != nil {
+			return nil, fmt.Errorf("failed to iterate chat receipts: %w", err)
+		}
+	}
+
 	return messages, nil
+}
+
+func (r *postgresChatRepo) MarkMessagesRead(ctx context.Context, bidID, readerID string, messageIDs []string) (int, error) {
+	if bidID == "" || readerID == "" {
+		return 0, nil
+	}
+	var query string
+	var args []interface{}
+	if len(messageIDs) > 0 {
+		query = `
+			INSERT INTO bid.tender_chat_read_receipts (message_id, user_id)
+			SELECT m.id, $2
+			FROM bid.tender_chat_messages m
+			WHERE m.bid_id = $1
+			  AND m.sender_id <> $2
+			  AND m.id = ANY($3)
+			ON CONFLICT (message_id, user_id) DO NOTHING
+		`
+		args = []interface{}{bidID, readerID, messageIDs}
+	} else {
+		query = `
+			INSERT INTO bid.tender_chat_read_receipts (message_id, user_id)
+			SELECT m.id, $2
+			FROM bid.tender_chat_messages m
+			WHERE m.bid_id = $1
+			  AND m.sender_id <> $2
+			ON CONFLICT (message_id, user_id) DO NOTHING
+		`
+		args = []interface{}{bidID, readerID}
+	}
+	ct, err := r.pool.Exec(ctx, query, args...)
+	if err != nil {
+		return 0, fmt.Errorf("failed to mark messages read: %w", err)
+	}
+	return int(ct.RowsAffected()), nil
 }
 
 func (r *postgresChatRepo) GetEligibleMembers(ctx context.Context, bidID string) ([]*domain.ChatMember, error) {

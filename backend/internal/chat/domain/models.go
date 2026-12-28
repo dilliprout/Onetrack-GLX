@@ -9,19 +9,30 @@ import (
 // ErrBidNotFound is returned when the tender does not exist.
 var ErrBidNotFound = errors.New("tender not found")
 
+type MessageReadReceipt struct {
+	UserID   string    `json:"user_id"`
+	FullName string    `json:"full_name"`
+	Username string    `json:"username"`
+	Role     string    `json:"role"`
+	ReadAt   time.Time `json:"read_at"`
+}
+
 type ChatMessage struct {
-	ID          string           `json:"id"`
-	BidID       string           `json:"bid_id"`
-	SenderID    string           `json:"sender_id"`
-	SenderName  string           `json:"sender_name"`
-	SenderRole  string           `json:"sender_role"`
-	SenderEmail string           `json:"sender_email,omitempty"`
-	Content     string           `json:"content"`
-	MessageType string           `json:"message_type"` // 'CHAT', 'QUESTION', 'ANNOUNCEMENT'
-	Mentions    []string         `json:"mentions"`     // user IDs or usernames or 'everyone'
-	Attachments []AttachmentMeta `json:"attachments"`
-	CreatedAt   time.Time        `json:"created_at"`
-	UpdatedAt   time.Time        `json:"updated_at"`
+	ID             string               `json:"id"`
+	BidID          string               `json:"bid_id"`
+	SenderID       string               `json:"sender_id"`
+	SenderName     string               `json:"sender_name"`
+	SenderRole     string               `json:"sender_role"`
+	SenderEmail    string               `json:"sender_email,omitempty"`
+	Content        string               `json:"content"`
+	MessageType    string               `json:"message_type"` // 'CHAT', 'QUESTION', 'ANNOUNCEMENT'
+	Mentions       []string             `json:"mentions"`     // user IDs or usernames or 'everyone'
+	Attachments    []AttachmentMeta     `json:"attachments"`
+	DeliveryStatus string               `json:"delivery_status"` // 'SENT' | 'READ'
+	ReadCount      int                  `json:"read_count"`
+	ReadBy         []MessageReadReceipt `json:"read_by"`
+	CreatedAt      time.Time            `json:"created_at"`
+	UpdatedAt      time.Time            `json:"updated_at"`
 }
 
 type AttachmentMeta struct {
@@ -37,6 +48,14 @@ type CreateMessageRequest struct {
 	Attachments []AttachmentMeta `json:"attachments"`
 }
 
+type MarkReadRequest struct {
+	MessageIDs []string `json:"message_ids"`
+}
+
+type MarkReadResult struct {
+	MarkedCount int `json:"marked_count"`
+}
+
 type ChatMember struct {
 	ID       string `json:"id"`
 	FullName string `json:"full_name"`
@@ -49,6 +68,7 @@ type ChatMember struct {
 type ChatRepository interface {
 	CreateMessage(ctx context.Context, msg *ChatMessage) error
 	GetMessagesByBidID(ctx context.Context, bidID string, limit, offset int) ([]*ChatMessage, error)
+	MarkMessagesRead(ctx context.Context, bidID, readerID string, messageIDs []string) (int, error)
 	GetEligibleMembers(ctx context.Context, bidID string) ([]*ChatMember, error)
 	GetBidSummary(ctx context.Context, bidID string) (title string, bidNo string, createdBy string, stage string, err error)
 }
@@ -56,5 +76,6 @@ type ChatRepository interface {
 type ChatService interface {
 	SendMessage(ctx context.Context, bidID string, senderID string, req *CreateMessageRequest) (*ChatMessage, error)
 	ListMessages(ctx context.Context, bidID string, limit, offset int) ([]*ChatMessage, error)
+	MarkMessagesRead(ctx context.Context, bidID, readerID string, messageIDs []string) (int, error)
 	GetMembers(ctx context.Context, bidID string) ([]*ChatMember, error)
 }

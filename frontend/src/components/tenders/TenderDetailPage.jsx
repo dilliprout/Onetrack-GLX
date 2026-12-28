@@ -7,7 +7,7 @@ import {
   XCircle, Edit2, Save, X, MoreHorizontal, Calendar,
   FileText, Activity, History, UserPlus, Target, ChevronDown, MessageSquare,
   RotateCcw, Trash2, Trophy, Search, ShieldCheck, Share2, Coins, Eye,
-  Send, Upload, Hourglass, Ban, ArrowRight, Layers, Lock, Check, Sparkles, AlertTriangle, UserCheck, RefreshCw, ExternalLink, Printer, Contact, MessagesSquare
+  Send, Upload, Hourglass, Ban, ArrowRight, Layers, Lock, Check, CheckCheck, Sparkles, AlertTriangle, UserCheck, RefreshCw, ExternalLink, Printer, Contact, MessagesSquare
 } from 'lucide-react'
 import { isHttpUrl } from '../../lib/tenderSpec'
 import { getSupportPartners, formatSupportPartners } from '../../lib/supportPartners'
@@ -43,6 +43,9 @@ import { tokenStorage } from '../../services/auth'
 import { ChecklistTab } from './ChecklistTab'
 import { EditTenderDialog } from './EditTenderDialog'
 import { DynamicStageWorkspace, checkStageState } from './StageWorkspaces'
+import { getTenderChatMessages, getTenderChatMembers, markTenderChatRead } from '../../services/chat'
+import { getChatMessageReadMeta, formatReadBySummary } from '../../lib/chatStatus'
+import MessageStatusTicks from './MessageStatusTicks'
 import { resolveProductOem } from '../../lib/oem'
 import { ShortfallHistoryCard } from './DocShortfall'
 import { ContactsTab } from './ContactsTab'
@@ -483,6 +486,8 @@ function getEventTypeBadge(type) {
       return { label: 'Team Change', class: 'bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300 border-violet-200' }
     case 'END_DATE_CHANGED':
       return { label: 'End Date / Extension', class: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200' }
+    case 'CHAT_MESSAGE':
+      return { label: 'Team Chat', class: 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 border-teal-200' }
     case 'STAGE_CHANGE':
     default:
       return { label: 'Stage Transition', class: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200' }
@@ -543,10 +548,10 @@ function extractCommercialDetails(entry, bid) {
   }
 }
 
-function StageDetailCard({ entry, isLatest, bid }) {
+function StageDetailCard({ entry, isLatest, bid, chatMembers = [] }) {
   if (!entry) return null
 
-  const IconComponent = STAGE_ICONS[entry.to_stage] || Activity
+  const IconComponent = entry.event_type === 'CHAT_MESSAGE' ? MessageSquare : (STAGE_ICONS[entry.to_stage] || Activity)
   const stageColorClass = STAGE_COLORS[entry.to_stage] ?? 'bg-gray-100 text-gray-700 border-gray-200'
   const displayName = getUserDisplayName(entry.transitioned_by)
   const eventBadge = getEventTypeBadge(entry.event_type || (entry.to_stage === 'CHECKLIST_UPDATE' ? 'CHECKLIST' : 'STAGE_CHANGE'))
@@ -745,9 +750,58 @@ function StageDetailCard({ entry, isLatest, bid }) {
         </div>
       </div>
 
+      {/* Micro Details Payload Inspector — skipped for TENDER_EDITED and CHAT_MESSAGE */}
+      {entry.event_type === 'CHAT_MESSAGE' && entry.chatMessage && (() => {
+        const readMeta = getChatMessageReadMeta(entry.chatMessage)
+        return (
+          <div className="pt-3 border-t border-border/60 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
+                {readMeta.isRead ? (
+                  <CheckCheck className="size-3.5 text-sky-600 dark:text-sky-400" />
+                ) : (
+                  <Check className="size-3.5 text-muted-foreground" />
+                )}
+                Chat Delivery &amp; Read State
+              </span>
+              <MessageStatusTicks message={entry.chatMessage} members={chatMembers} showSummary align="right" />
+            </div>
+
+            <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-muted-foreground font-medium">Persisted Status</span>
+                <span className={`font-bold ${readMeta.isRead ? 'text-sky-700 dark:text-sky-300' : 'text-foreground'}`}>
+                  {readMeta.isRead ? `Read (${readMeta.readCount})` : 'Sent'}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {formatReadBySummary(readMeta.readBy, readMeta.readCount)}
+              </p>
+              {readMeta.readBy.length > 0 && (
+                <div className="space-y-1.5 pt-1 border-t border-border/50">
+                  {readMeta.readBy.map((rec) => (
+                    <div key={rec.user_id} className="flex items-center justify-between text-[11px] gap-2">
+                      <span className="font-medium text-foreground truncate">
+                        {rec.full_name}
+                        {rec.role ? ` (${rec.role.replace(/_/g, ' ')})` : ''}
+                      </span>
+                      {rec.read_at && (
+                        <span className="text-[10px] font-mono text-muted-foreground shrink-0">
+                          {formatFullDateTime(rec.read_at)}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })()}
+
       {/* Micro Details Payload Inspector — skipped for TENDER_EDITED, which
           already gets the friendlier "What Changed" rendering above. */}
-      {entry.event_type !== 'TENDER_EDITED' && entry.details && typeof entry.details === 'object' && (
+      {entry.event_type !== 'TENDER_EDITED' && entry.event_type !== 'CHAT_MESSAGE' && entry.details && typeof entry.details === 'object' && (
         <div className="pt-2 border-t border-border/60 space-y-1">
           <span className="text-muted-foreground text-[10px] font-semibold uppercase tracking-wider block">Recorded Payload Metadata</span>
           <div className="bg-slate-950 text-slate-100 p-2.5 rounded-md font-mono text-[11px] overflow-x-auto border border-slate-800">
@@ -761,6 +815,8 @@ function StageDetailCard({ entry, isLatest, bid }) {
 
 function StageHistoryTab({ bidId, bid }) {
   const [history, setHistory] = useState([])
+  const [chatMessages, setChatMessages] = useState([])
+  const [chatMembers, setChatMembers] = useState([])
   const [loading, setLoading] = useState(true)
   const [selectedIndex, setSelectedIndex] = useState(null)
   const [hoveredIndex, setHoveredIndex] = useState(null)
@@ -809,8 +865,24 @@ function StageHistoryTab({ bidId, bid }) {
 
   useEffect(() => {
     let cancelled = false
+    function loadChatReceipts(withMembers = false) {
+      Promise.all([
+        getTenderChatMessages(bidId),
+        withMembers ? getTenderChatMembers(bidId) : Promise.resolve(null),
+      ]).then(([chatRes, memRes]) => {
+        if (cancelled) return
+        if (chatRes?.ok && Array.isArray(chatRes.data)) {
+          setChatMessages(chatRes.data)
+        }
+        if (memRes?.ok && Array.isArray(memRes.data)) {
+          setChatMembers(memRes.data)
+        }
+      })
+    }
+
     function loadFirstPage() {
       setLoading(true)
+      loadChatReceipts(true)
       getBidStageHistory(bidId, { limit: 30 }).then(r => {
         if (cancelled) return
         const backendData = r.ok ? (r.data ?? []) : []
@@ -871,7 +943,14 @@ function StageHistoryTab({ bidId, bid }) {
 
     loadFirstPage()
     window.addEventListener('onetrack_history_updated', loadFirstPage)
-    return () => { cancelled = true; window.removeEventListener('onetrack_history_updated', loadFirstPage) }
+    const chatPoll = setInterval(() => {
+      if (!document.hidden) loadChatReceipts(false)
+    }, 6000)
+    return () => {
+      cancelled = true
+      window.removeEventListener('onetrack_history_updated', loadFirstPage)
+      clearInterval(chatPoll)
+    }
   }, [bidId, bid?.closing_date_change_count, bid?.closing_date_history])
 
   const loadMore = useCallback(() => {
@@ -906,29 +985,91 @@ function StageHistoryTab({ bidId, bid }) {
     return () => observer.disconnect()
   }, [hasMore, loadMore])
 
-  if (loading) return <div className="flex justify-center py-12"><Loader2 className="size-6 animate-spin text-primary" /></div>
+  // Merge persisted team chat messages into the stage-history tree timeline
+  const timelineEntries = useMemo(() => {
+    const chatNodes = (chatMessages || []).map((m) => {
+      const readMeta = getChatMessageReadMeta(m)
+      return {
+        id: `chat-${m.id}`,
+        event_type: 'CHAT_MESSAGE',
+        to_stage: bid?.current_stage || 'DISCOVERED',
+        from_stage: null,
+        transition_reason: m.content || '',
+        transitioned_by: {
+          id: m.sender_id,
+          full_name: m.sender_name,
+          role: m.sender_role,
+        },
+        created_at: m.created_at,
+        chatMessage: m,
+        details: {
+          message_id: m.id,
+          message_type: m.message_type,
+          delivery_status: readMeta.status,
+          read_count: readMeta.readCount,
+          read_by: readMeta.readBy,
+        },
+      }
+    })
+    return [...history, ...chatNodes].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+  }, [history, chatMessages, bid?.current_stage])
 
-  // Filter history
-  const filteredHistory = history.filter(item => {
-    if (filterType === 'DOCUMENTS') { if (!String(item.event_type).startsWith('DOCUMENT_')) return false }
-    else if (filterType === 'END_DATE_CHANGED') {
-      if (item.event_type !== 'END_DATE_CHANGED' && item.to_stage !== 'DATE_CHANGED' && item.to_stage !== 'END_DATE_CHANGED') return false
+  // Filter history before early loading return so hooks stay unconditional
+  const filteredHistory = useMemo(() => {
+    return timelineEntries.filter(item => {
+      if (filterType === 'DOCUMENTS') { if (!String(item.event_type).startsWith('DOCUMENT_')) return false }
+      else if (filterType === 'END_DATE_CHANGED') {
+        if (item.event_type !== 'END_DATE_CHANGED' && item.to_stage !== 'DATE_CHANGED' && item.to_stage !== 'END_DATE_CHANGED') return false
+      }
+      else if (filterType !== 'ALL' && item.event_type !== filterType) return false
+      if (selectedStageFilter && item.to_stage !== selectedStageFilter && item.from_stage !== selectedStageFilter) return false
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase()
+        const reason = (item.transition_reason || '').toLowerCase()
+        const user = getUserDisplayName(item.transitioned_by).toLowerCase()
+        const stage = (item.to_stage || '').toLowerCase()
+        return reason.includes(q) || user.includes(q) || stage.includes(q)
+      }
+      return true
+    })
+  }, [timelineEntries, filterType, selectedStageFilter, searchQuery])
+
+  // If the current user explicitly selects a chat entry (or switches to Team Chat view) in Stage History,
+  // persist their read receipt when they aren't the sender and haven't read it yet.
+  useEffect(() => {
+    const currentUser = tokenStorage.getUser()
+    if (!currentUser?.id || document.hidden) return
+
+    const activeItem = filteredHistory[selectedIndex ?? 0]
+    const toMark = []
+    if (filterType === 'CHAT_MESSAGE') {
+      for (const m of chatMessages) {
+        if (m.sender_id && String(m.sender_id) === String(currentUser.id)) continue
+        const alreadyRead = Array.isArray(m.read_by) && m.read_by.some((r) => String(r.user_id) === String(currentUser.id))
+        if (!alreadyRead) toMark.push(m.id)
+      }
+    } else if (activeItem?.event_type === 'CHAT_MESSAGE' && activeItem.chatMessage) {
+      const m = activeItem.chatMessage
+      const isSender = m.sender_id && String(m.sender_id) === String(currentUser.id)
+      const alreadyRead = Array.isArray(m.read_by) && m.read_by.some((r) => String(r.user_id) === String(currentUser.id))
+      if (!isSender && !alreadyRead) toMark.push(m.id)
     }
-    else if (filterType !== 'ALL' && item.event_type !== filterType) return false
-    if (selectedStageFilter && item.to_stage !== selectedStageFilter && item.from_stage !== selectedStageFilter) return false
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase()
-      const reason = (item.transition_reason || '').toLowerCase()
-      const user = getUserDisplayName(item.transitioned_by).toLowerCase()
-      const stage = (item.to_stage || '').toLowerCase()
-      return reason.includes(q) || user.includes(q) || stage.includes(q)
-    }
-    return true
-  })
+
+    if (toMark.length === 0) return
+    markTenderChatRead(bidId, toMark).then((res) => {
+      if (res.ok && res.data?.marked_count > 0) {
+        getTenderChatMessages(bidId).then((r) => {
+          if (r.ok && Array.isArray(r.data)) setChatMessages(r.data)
+        })
+      }
+    })
+  }, [bidId, filterType, selectedIndex, filteredHistory, chatMessages])
+
+  if (loading) return <div className="flex justify-center py-12"><Loader2 className="size-6 animate-spin text-primary" /></div>
 
   // Stage event counters for graph
   const stageEventCounts = WORKFLOW_STAGES.reduce((acc, stg) => {
-    acc[stg] = history.filter(h => h.to_stage === stg || h.from_stage === stg).length
+    acc[stg] = timelineEntries.filter(h => h.to_stage === stg || h.from_stage === stg).length
     return acc
   }, {})
 
@@ -1025,7 +1166,8 @@ function StageHistoryTab({ bidId, bid }) {
       {/* Filter Category Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {[
-          { id: 'ALL', label: `All Events (${history.length})` },
+          { id: 'ALL', label: `All Events (${timelineEntries.length})` },
+          { id: 'CHAT_MESSAGE', label: `Team Chat (${chatMessages.length})` },
           { id: 'STAGE_CHANGE', label: 'Stage Transitions' },
           { id: 'END_DATE_CHANGED', label: 'End Date Changes' },
           { id: 'TENDER_EDITED', label: 'Tender Edits' },
@@ -1069,7 +1211,9 @@ function StageHistoryTab({ bidId, bid }) {
                 // every card's border/ring/scale on each pointer move (flicker bug).
                 const isSelected = i === listSelectedIndex
                 const isLatest = i === 0 && filterType === 'ALL' && !searchQuery && !selectedStageFilter
-                const IconComponent = STAGE_ICONS[h.to_stage] || Clock
+                const IconComponent = h.event_type === 'CHAT_MESSAGE'
+                  ? MessageSquare
+                  : (STAGE_ICONS[h.to_stage] || Clock)
                 const badgeInfo = getEventTypeBadge(h.event_type)
 
                 return (
@@ -1185,11 +1329,16 @@ function StageHistoryTab({ bidId, bid }) {
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between text-[10px] text-muted-foreground border-t border-border/40 pt-1.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-[10px] text-muted-foreground border-t border-border/40 pt-1.5">
                         <span className="font-semibold text-primary/90 flex items-center gap-1">
                           <Users className="size-3 text-primary/60" /> By {getUserDisplayName(h.transitioned_by)}
                         </span>
-                        <span className="font-mono text-[9px]">ID: {h.id ? String(h.id).substring(0, 14) : `evt-${i}`}</span>
+                        <div className="flex items-center gap-2">
+                          {h.event_type === 'CHAT_MESSAGE' && h.chatMessage && (
+                            <MessageStatusTicks message={h.chatMessage} members={chatMembers} showSummary />
+                          )}
+                          <span className="font-mono text-[9px]">ID: {h.id ? String(h.id).substring(0, 14) : `evt-${i}`}</span>
+                        </div>
                       </div>
                     </div>
                   </motion.div>
@@ -1213,7 +1362,7 @@ function StageHistoryTab({ bidId, bid }) {
 
           {/* Right Column: Audit Inspector Detail Card (Sticky) */}
           <div className="md:col-span-2 md:sticky md:top-4">
-            <StageDetailCard entry={activeEntry} isLatest={isLatestActive} bid={bid} />
+            <StageDetailCard entry={activeEntry} isLatest={isLatestActive} bid={bid} chatMembers={chatMembers} />
           </div>
         </div>
       )}

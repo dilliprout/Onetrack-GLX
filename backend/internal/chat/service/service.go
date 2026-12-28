@@ -93,7 +93,29 @@ func (s *chatService) ListMessages(ctx context.Context, bidID string, limit, off
 	if messages == nil {
 		messages = []*domain.ChatMessage{}
 	}
+	for _, msg := range messages {
+		if msg.ReadBy == nil {
+			msg.ReadBy = []domain.MessageReadReceipt{}
+		}
+		if msg.DeliveryStatus == "" {
+			if len(msg.ReadBy) > 0 || msg.ReadCount > 0 {
+				msg.DeliveryStatus = "READ"
+			} else {
+				msg.DeliveryStatus = "SENT"
+			}
+		}
+	}
 	return messages, nil
+}
+
+func (s *chatService) MarkMessagesRead(ctx context.Context, bidID, readerID string, messageIDs []string) (int, error) {
+	if strings.TrimSpace(bidID) == "" {
+		return 0, fmt.Errorf("bid_id is required")
+	}
+	if strings.TrimSpace(readerID) == "" {
+		return 0, fmt.Errorf("reader_id is required")
+	}
+	return s.repo.MarkMessagesRead(ctx, bidID, readerID, messageIDs)
 }
 
 var stageOrderMap = map[string]int{

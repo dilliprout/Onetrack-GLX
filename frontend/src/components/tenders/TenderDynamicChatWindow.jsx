@@ -19,6 +19,7 @@ import { getTenderChatMessages, sendTenderChatMessage, getTenderChatMembers } fr
 import { isStageAfterStage5 } from '../../services/bids'
 import { formatDateTime } from '../../lib/tenderFormat'
 import { renderMentions, teamMemberCount } from '../../lib/chatMentions'
+import MessageStatusTicks from './MessageStatusTicks'
 
 export function TenderDynamicChatWindow({ bid, bidId, onClose, className = '' }) {
   const currentBidId = bidId || bid?.id || ''
@@ -43,7 +44,7 @@ export function TenderDynamicChatWindow({ bid, bidId, onClose, className = '' })
     if (!targetId) return
     try {
       const [chatRes, membersRes] = await Promise.all([
-        getTenderChatMessages(targetId),
+        getTenderChatMessages(targetId, { markRead: !document.hidden }),
         withMembers ? getTenderChatMembers(targetId) : Promise.resolve(null),
       ])
       if (chatRes.ok && Array.isArray(chatRes.data)) {
@@ -243,6 +244,7 @@ export function TenderDynamicChatWindow({ bid, bidId, onClose, className = '' })
                       {senderRole}
                     </span>
                     <span className="text-[10px] text-muted-foreground">{timeStr}</span>
+                    <MessageStatusTicks message={msg} members={eligibleMembers} />
                   </div>
 
                   <div

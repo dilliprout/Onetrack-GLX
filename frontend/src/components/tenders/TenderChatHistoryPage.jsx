@@ -36,8 +36,9 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { listBids, getBid, getBidStageHistory, STAGE_LABELS, WORKFLOW_STAGES_ORDERED, isStageAfterStage5 } from '../../services/bids'
-import { getTenderChatMessages, sendTenderChatMessage, getTenderChatMembers } from '../../services/chat'
+import { getTenderChatMessages, sendTenderChatMessage, getTenderChatMembers, markTenderChatRead } from '../../services/chat'
 import { renderMentions, teamMemberCount } from '../../lib/chatMentions'
+import MessageStatusTicks from './MessageStatusTicks'
 import { formatDateTime, formatDate, formatCurrency } from '../../lib/tenderFormat'
 import { usePermissions } from '../../hooks/usePermissions'
 
@@ -282,12 +283,21 @@ export function TenderChatHistoryPage({ bid: propBid, bidId: propBidId }) {
     }
   }
 
+  const isChatVisible =
+    (activeConcept === 'concept-1' && isChatWindowOpen) ||
+    activeConcept === 'concept-2' ||
+    (activeConcept === 'concept-3' && drawerTab === 'chat')
+  const chatVisibleRef = useRef(isChatVisible)
+  useEffect(() => {
+    chatVisibleRef.current = isChatVisible
+  }, [isChatVisible])
+
   // 3. Load Real Backend Chat Messages & Mention Members
-  const loadChatFromBackend = async (targetBidId, withMembers = true) => {
+  const loadChatFromBackend = async (targetBidId, withMembers = true, shouldMarkRead = chatVisibleRef.current) => {
     if (!targetBidId) return
     try {
       const [chatRes, membersRes] = await Promise.all([
-        getTenderChatMessages(targetBidId),
+        getTenderChatMessages(targetBidId, { markRead: Boolean(shouldMarkRead && !document.hidden) }),
         withMembers ? getTenderChatMembers(targetBidId) : Promise.resolve(null),
       ])
       if (chatRes.ok && Array.isArray(chatRes.data)) {
@@ -314,6 +324,16 @@ export function TenderChatHistoryPage({ bid: propBid, bidId: propBidId }) {
 
     return () => clearInterval(interval)
   }, [selectedBid?.id])
+
+  // Persist read receipts immediately when user opens a chat panel or switches to a visible chat view
+  useEffect(() => {
+    if (!selectedBid?.id || !isChatVisible || document.hidden) return
+    markTenderChatRead(selectedBid.id).then((res) => {
+      if (res.ok && res.data?.marked_count > 0) {
+        loadChatFromBackend(selectedBid.id, false, false)
+      }
+    })
+  }, [selectedBid?.id, isChatVisible])
 
   // Chat feeds (oldest first) follow the newest message, like any chat
   useEffect(() => {
@@ -858,6 +878,7 @@ export function TenderChatHistoryPage({ bid: propBid, bidId: propBidId }) {
                                 {senderRole}
                               </span>
                               <span className="text-[10px] text-muted-foreground">{timeStr}</span>
+                              <MessageStatusTicks message={msg} members={eligibleMembers} showSummary />
                             </div>
 
                             {/* Message bubble */}
@@ -1213,6 +1234,9 @@ export function TenderChatHistoryPage({ bid: propBid, bidId: propBidId }) {
                       <div className="text-xs text-foreground leading-relaxed">
                         {renderMessageContent(msg.content || msg.text)}
                       </div>
+                      <div className="pt-1 flex items-center justify-end">
+                        <MessageStatusTicks message={msg} members={eligibleMembers} showSummary align="right" />
+                      </div>
                     </div>
                   )
                 })
@@ -1442,11 +1466,14 @@ export function TenderChatHistoryPage({ bid: propBid, bidId: propBidId }) {
 
                       return (
                         <div key={m.id} className="bg-card p-3 rounded-xl border border-border space-y-1 shadow-xs">
-                          <div className="flex justify-between items-center text-[10px] text-muted-foreground">
+                          <div className="flex justify-between items-center gap-2 text-[10px] text-muted-foreground">
                             <span className="font-bold text-teal-600 dark:text-teal-400">
                               {sName} ({sRole})
                             </span>
-                            <span>{timeStr}</span>
+                            <div className="flex items-center gap-1.5">
+                              <span>{timeStr}</span>
+                              <MessageStatusTicks message={m} members={eligibleMembers} align="right" />
+                            </div>
                           </div>
                           {isQ && (
                             <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold inline-block">
@@ -1605,6 +1632,12 @@ export function TenderChatHistoryPage({ bid: propBid, bidId: propBidId }) {
                 <span className="text-muted-foreground truncate">
                   {chatMessages[chatMessages.length - 1]?.content || chatMessages[chatMessages.length - 1]?.text || 'No chat messages yet in room'}
                 </span>
+                {chatMessages.length > 0 && (
+                  <MessageStatusTicks
+                    message={chatMessages[chatMessages.length - 1]}
+                    members={eligibleMembers}
+                  />
+                )}
               </div>
               <Button
                 size="sm"

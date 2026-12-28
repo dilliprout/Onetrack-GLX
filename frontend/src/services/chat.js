@@ -3,9 +3,16 @@ import { apiFetch } from './auth.js'
 /**
  * Fetch chat messages for a specific tender from the backend PostgreSQL database.
  */
-export async function getTenderChatMessages(bidId, { limit = 100, offset = 0 } = {}) {
+export async function getTenderChatMessages(bidId, { limit = 100, offset = 0, markRead = false } = {}) {
   try {
-    const res = await apiFetch(`/api/v1/bids/${bidId}/chat?limit=${limit}&offset=${offset}`)
+    const params = new URLSearchParams({
+      limit: String(limit),
+      offset: String(offset),
+    })
+    if (markRead) {
+      params.set('mark_read', '1')
+    }
+    const res = await apiFetch(`/api/v1/bids/${bidId}/chat?${params.toString()}`)
     const json = await res.json().catch(() => ({}))
     return {
       ok: res.ok,
@@ -16,6 +23,32 @@ export async function getTenderChatMessages(bidId, { limit = 100, offset = 0 } =
   } catch (err) {
     console.error('Failed to fetch tender chat messages:', err)
     return { ok: false, data: [], error: err.message }
+  }
+}
+
+/**
+ * Mark chat messages in a tender as read by the current authenticated user.
+ * Passing an empty/omitted messageIds array marks all eligible messages from other senders.
+ */
+export async function markTenderChatRead(bidId, messageIds = []) {
+  try {
+    const body = Array.isArray(messageIds) && messageIds.length > 0
+      ? JSON.stringify({ message_ids: messageIds })
+      : undefined
+    const res = await apiFetch(`/api/v1/bids/${bidId}/chat/read`, {
+      method: 'POST',
+      ...(body ? { body } : {}),
+    })
+    const json = await res.json().catch(() => ({}))
+    return {
+      ok: res.ok,
+      status: res.status,
+      data: json.data || { marked_count: 0 },
+      message: json.message || json.error?.message,
+    }
+  } catch (err) {
+    console.error('Failed to mark tender chat messages as read:', err)
+    return { ok: false, data: { marked_count: 0 }, error: err.message }
   }
 }
 
