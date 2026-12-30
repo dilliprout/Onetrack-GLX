@@ -1,5 +1,38 @@
 # React + Vite
 
+## Frontend development with Docker
+
+From the project root, start the development frontend with:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build frontend
+```
+
+Open http://localhost. Changes to local frontend files are reflected automatically
+through Vite hot reload. The backend also rebuilds and restarts when Go source or
+module files change. API requests are proxied to the Docker backend. The first
+startup also starts the frontend's dependencies if needed.
+
+To start or rebuild the development backend directly:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build backend
+```
+
+If `package.json` or `package-lock.json` changes, install the updated dependencies:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.dev.yml exec frontend npm ci
+```
+
+To return to the production frontend, run:
+
+```sh
+docker compose up -d --no-deps --build frontend
+```
+
+To return to the production backend, run `docker compose up -d --no-deps --build backend`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

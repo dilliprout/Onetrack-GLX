@@ -99,9 +99,10 @@ export const verifyEmdPayment = (bidId, payload) => send(bidId, '/verify', 'POST
 export const updateEmdRefund = (bidId, payload) => send(bidId, '/refund', 'POST', payload)
 export const getEmdAuditLogs = (bidId) => call(`${bidId}/emd/audit-history`)
 
-export function uploadEmdReceipt(bidId, file) {
+export function uploadEmdReceipt(bidId, file, type = 'payment') {
   const formData = new FormData()
   formData.append('file', file)
+  formData.append('type', type)
   return call(`${bidId}/emd/upload-receipt`, { method: 'POST', body: formData })
 }
 

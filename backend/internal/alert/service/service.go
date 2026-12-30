@@ -21,6 +21,7 @@ type alertService struct {
 	// "Open in OneTrack" button; empty = no button, since a relative href
 	// is useless in a mail client.
 	appBaseURL string
+	disabled   bool
 }
 
 func NewAlertService(repo domain.AlertRepository, userRepo userDomain.UserRepository, emailSvc *emailService.EmailService, appBaseURL string) domain.AlertService {
@@ -32,7 +33,17 @@ func NewAlertService(repo domain.AlertRepository, userRepo userDomain.UserReposi
 	}
 }
 
+// NewAlertServiceWithNotificationsDisabled also blocks in-app alerts when disabled.
+func NewAlertServiceWithNotificationsDisabled(repo domain.AlertRepository, userRepo userDomain.UserRepository, emailSvc *emailService.EmailService, appBaseURL string, disabled bool) domain.AlertService {
+	s := NewAlertService(repo, userRepo, emailSvc, appBaseURL).(*alertService)
+	s.disabled = disabled
+	return s
+}
+
 func (s *alertService) CreateAlert(ctx context.Context, alert *domain.Alert) error {
+	if s.disabled {
+		return fmt.Errorf("notifications are disabled")
+	}
 	alert.Link = domain.SafeLink(alert.Link, alert.BidID)
 	err := s.repo.CreateAlert(ctx, alert)
 	if err != nil {
@@ -52,6 +63,9 @@ func (s *alertService) CreateAlert(ctx context.Context, alert *domain.Alert) err
 // see the interface doc comment for when to reach for this instead of
 // CreateAlert.
 func (s *alertService) SendNotificationEmail(ctx context.Context, alert *domain.Alert) error {
+	if s.disabled {
+		return fmt.Errorf("notifications are disabled")
+	}
 	alert.Link = domain.SafeLink(alert.Link, alert.BidID)
 	if s.emailSvc != nil {
 		go s.dispatchAlertEmails(context.Background(), alert)
@@ -129,7 +143,11 @@ func (s *alertService) dispatchAlertEmails(ctx context.Context, alert *domain.Al
 		}
 
 		subject, htmlBody := s.buildAlertEmail(ctx, alert, roleDisplay)
-		_ = s.emailSvc.SendEmail(recipients, subject, htmlBody)
+		attachments := append([]*domain.Attachment{}, alert.Attachments...)
+		if alert.Attachment != nil {
+			attachments = append(attachments, alert.Attachment)
+		}
+		_ = s.emailSvc.SendEmailWithAttachments(recipients, subject, htmlBody, attachments)
 	}
 }
 

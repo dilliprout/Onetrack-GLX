@@ -136,6 +136,7 @@ func (h *BidHandler) UploadPricingDoc(c *gin.Context) {
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}
+	h.notifyPricing(c.Request.Context(), bidID, c.GetString("user_id"), false, storedName, &pricingNotificationDoc{Filename: storedName, OriginalName: filepath.Base(fh.Filename), ContentType: ct})
 	response.Success(c, http.StatusCreated, "Pricing document uploaded", gin.H{
 		"filename":      storedName,
 		"original_name": filepath.Base(fh.Filename),

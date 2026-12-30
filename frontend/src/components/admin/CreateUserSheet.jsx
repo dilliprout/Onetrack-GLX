@@ -23,6 +23,48 @@ import { createUser } from "../../services/users";
 import { nextUsername } from "../../lib/username";
 import { ASSIGNABLE_ROLES, ROLE_LABELS } from "./RoleBadge";
 
+const ROLE_ABILITIES = {
+  MANAGING_DIRECTOR: "Can create tenders and perform admin-level review and approval, including EMD decisions, through system administration access.",
+  ACCOUNTS_MANAGER: "Tender review and approval; can act as the assigned Account Manager. This role alone does not grant tender creation by default.",
+  PRESALES_MANAGER: "Pre-sales, OEM mapping and manager-level tender review. This role alone does not grant tender creation by default.",
+  SALES_MANAGER: "Tender review and approval; can act as the assigned Account Manager. This role alone does not grant tender creation by default.",
+  REPORTING_MANAGER: "Create and manage tenders; review and approve tender work.",
+  BID_MANAGER: "Create and manage tenders; review pricing and tender approvals.",
+  BID_EXECUTIVE: "Create tenders and work on tender stages; individual stage restrictions may apply.",
+  DELIVERY_MANAGER: "View tender stages and reports. Tender editing is not granted by default.",
+  FINANCE_MANAGER: "Work on EMD and financial documents; access to stage workspaces is limited by role.",
+  FINANCE_EXECUTIVE: "Support EMD processing and financial documents; access to stage workspaces is limited by role.",
+  SOFTWARE_DEVELOPER: "Create and manage tenders and access administrative functions.",
+};
+
+const PHASE_GUIDE = [
+  ["Tender identification", "Complete the stage with remarks.", "Tender creation requires the create permission."],
+  ["Primary Review", "Finalize OEMs, confirm the checklist and set EMD when allowed by the tender assignment and system mode.", "Each product needs an OEM; the EMD decision and checklist confirmation must be saved before completion."],
+  ["OEM authorization", "Manage OEM authorization and complete the stage with remarks.", "Primary Review must be complete."],
+  ["Pricing request", "Prepare pricing and request approval; editing can depend on role and tender assignment.", "During the approval phase, an eligible approver must approve pricing before completion."],
+  ["Document checklist", "Prepare the checklist and complete the stage with required remarks.", "Primary Review must be complete."],
+  ["EMD processing", "Advance after EMD is marked ready.", "Finance marks EMD ready; an admin can override. Exempt or not applicable EMD is skipped."],
+  ["Internal approval", "Advance after internal sign-off is recorded.", "The assigned Reporting Manager or Account Manager, an eligible manager or admin can sign off; a Bid Owner may approve the fallback when neither is assigned."],
+  ["Tender submission", "Confirm submission and its final price, then complete the stage.", "Internal sign-off must be complete first."],
+  ["Technical evaluation", "Record evaluation results and work on document shortfalls.", "The selected Reporting Manager or Account Manager, or an admin, approves a shortfall; complete it before recording a passing result."],
+  ["Financial evaluation", "Record the financial result and required remarks.", "The preceding stage must be ready."],
+  ["Award and handover", "Update handover details and close the stage.", "Complete the applicable PO, guarantee, delivery and EMD return requirements."],
+];
+
+function getStagePreview(roles, index) {
+  const finance = roles.some((r) => ["FINANCE_MANAGER", "FINANCE_EXECUTIVE"].includes(r));
+  const fullWorkspace = roles.some((r) => !["FINANCE_MANAGER", "FINANCE_EXECUTIVE"].includes(r));
+  const canEdit = roles.some((r) => r !== "DELIVERY_MANAGER");
+  const canCreate = roles.some((r) => ["MANAGING_DIRECTOR", "REPORTING_MANAGER", "BID_MANAGER", "BID_EXECUTIVE", "SOFTWARE_DEVELOPER"].includes(r));
+  const workspace = fullWorkspace || (finance && [0, 4, 5, 7, 10].includes(index));
+  if (!workspace) return { label: "No workspace access", action: "This role does not open this stage workspace by default." };
+  if (!canEdit) return { label: "View only", action: "Can view the workspace when available. Tender editing is not granted by default." };
+  if (index === 0) return { label: canCreate ? "Can create" : "Can work", action: canCreate ? "Create a tender and complete this stage with remarks." : "Can work on this stage; tender creation requires an additional permission." };
+  if (index === 5 && finance) return { label: "Finance actions", action: "Process EMD and mark it ready; advance when the stage is available." };
+  if (index === 5) return { label: "Finance needed", action: "Eligible roles can alert Finance and advance after EMD is ready." };
+  return { label: [1, 3, 6, 8].includes(index) ? "Conditions apply" : "Can work", action: PHASE_GUIDE[index][1] };
+}
+
 // ── Form initial state ────────────────────────────────────────────────────────
 const INITIAL_FORM = {
   employee_code: "",
@@ -614,6 +656,49 @@ export function CreateUserSheet({ open, onOpenChange, onCreated }) {
                             );
                           })}
                         </div>
+                        {form.roles.length > 0 && (
+                          <section className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-4" aria-label="Selected role abilities">
+                            <div>
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-primary">Selected role abilities</p>
+                              <p className="mt-1 text-xs text-muted-foreground">Default abilities for each selected role. Multiple roles combine access.</p>
+                            </div>
+                            <div className="space-y-3">
+                              {form.roles.map((role) => (
+                                <div key={role} className="text-xs">
+                                  <p className="font-semibold text-foreground">{ROLE_LABELS[role]?.label ?? role}</p>
+                                  <p className="mt-1 text-muted-foreground">{ROLE_ABILITIES[role]}</p>
+                                  {(role === "FINANCE_MANAGER" || role === "FINANCE_EXECUTIVE") && (
+                                    <p className="mt-1 text-muted-foreground">Stage workspaces: 1, 5, 6, 8 and 11, unless another role grants wider access.</p>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                            <div className="space-y-2">
+                              <div><p className="text-[11px] font-bold uppercase tracking-wider text-primary">Tender workflow access</p><p className="text-sm font-semibold text-foreground">What can this user do?</p><p className="text-xs text-muted-foreground">Combined default access for the selected roles · 11 stages</p></div>
+                              <div className="overflow-hidden rounded-lg border border-border bg-background">
+                                {PHASE_GUIDE.map(([title, , condition], index) => {
+                                  const preview = getStagePreview(form.roles, index);
+                                  const blocked = preview.label === "No workspace access" || preview.label === "View only";
+                                  return (
+                                    <details key={title} className="group border-b border-border last:border-b-0" open={index === 1 ? true : undefined}>
+                                      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-3 text-xs [&::-webkit-details-marker]:hidden">
+                                        <span className="w-5 shrink-0 font-bold text-primary">{String(index + 1).padStart(2, "0")}</span>
+                                        <span className="flex-1 font-semibold text-foreground">{title}</span>
+                                        <span className="rounded-full bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground">{preview.label}</span>
+                                        <span aria-hidden="true" className="text-muted-foreground">⌄</span>
+                                      </summary>
+                                      <div className="grid gap-2 px-3 pb-3 pl-10 text-xs sm:grid-cols-2">
+                                        <div className="rounded-md bg-muted/50 p-3"><p className="font-semibold text-foreground">{blocked ? "Access" : "Can do"}</p><p className="mt-1 text-muted-foreground">{preview.action}</p></div>
+                                        {!blocked && <div className="rounded-md bg-amber-500/10 p-3"><p className="font-semibold text-foreground">{[3, 5, 6, 8].includes(index) ? "Approval or next step" : "Conditions"}</p><p className="mt-1 text-muted-foreground">{condition}</p></div>}
+                                      </div>
+                                    </details>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            <p className="text-xs text-muted-foreground">Actual access can also depend on tender assignment, system settings, stage readiness and individual permission overrides.</p>
+                          </section>
+                        )}
                         {fieldErrors.roles && (
                           <p className="text-xs text-destructive">
                             {fieldErrors.roles}

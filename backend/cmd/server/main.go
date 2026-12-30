@@ -154,6 +154,8 @@ func main() {
 	bidRepository := bidRepo.NewPostgresBidRepository(dbPool)
 	bidSvc := bidService.NewBidService(bidRepository, alertSvc, systemlogSvc)
 	bidHdlr := bidHandler.NewBidHandler(bidSvc, cfg.EMDUploadDir, cfg.TenderDocsUploadDir, bidRepo.NewDocsRepo(dbPool))
+	bidHdlr.SetAlertService(alertSvc)
+	bidHdlr.SetAppBaseURL(cfg.AppBaseURL)
 	bidImportHdlr := bidHandler.NewBulkImportHandler(dbPool)
 	bidHandler.RegisterBidRoutes(v1, bidHdlr, bidImportHdlr, authMiddleware)
 

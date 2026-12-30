@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	alertDomain "github.com/onetrack/backend/internal/alert/domain"
 	"time"
 )
 
@@ -125,14 +126,15 @@ type EMDTx interface {
 // PricingWorkspaceRow is one tender's raw pricing data as read for the
 // pricing-suggestion scan.
 type PricingWorkspaceRow struct {
-	BidID           string
-	BidTitle        string
+	BidID            string
+	BidTitle         string
 	PricingWorkspace []byte
-	CreatedAt       time.Time
+	CreatedAt        time.Time
 }
 
 type BidService interface {
 	CreateBid(ctx context.Context, req *CreateBidRequest, createdBy string) (*BidResponse, error)
+	NotifyTenderCreated(ctx context.Context, req *CreateBidRequest, createdBy, bidID string, attachment *alertDomain.Attachment)
 	GetBid(ctx context.Context, id string) (*BidResponse, error)
 	ListBids(ctx context.Context, params ListBidsParams) (*BidListResponse, error)
 	// actorRoles is the acting user's global roles (e.g. SUPER_ADMIN, ADMIN),

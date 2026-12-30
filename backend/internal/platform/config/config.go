@@ -80,6 +80,7 @@ type EmailConfig struct {
 	SMTPPort   string
 	Username   string
 	Password   string
+	Disabled   bool
 }
 
 func Load() (*Config, error) {
@@ -123,6 +124,7 @@ func Load() (*Config, error) {
 			SMTPPort:   getEnv("EMAIL_SMTP_PORT", "587"),
 			Username:   getEnv("EMAIL_USERNAME", "support@globx.co.in"),
 			Password:   getEnv("EMAIL_PASSWORD", ""),
+			Disabled:   getEnv("DISABLE_NOTIFICATIONS", "false") == "true",
 		},
 		UploadDir:      getEnv("UPLOAD_DIR", "./uploads/feedback"),
 		LeadsUploadDir: getEnv("LEADS_UPLOAD_DIR", "./uploads/leads"),

@@ -15,6 +15,9 @@ import {
   Send,
   Trash2,
   Unlock,
+  Upload,
+  Download,
+  FileText,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -41,6 +44,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { formatDateTime } from '../../lib/tenderFormat'
+import { uploadTenderDoc, listTenderDocs, deleteTenderDoc, fetchTenderDocBlob } from '../../services/bids'
 import {
   TECH_EVAL_FIELDS,
   addTechEvalDailyRemark,
@@ -492,6 +496,21 @@ function DateHistory({ entries }) {
 
 // The tracker at the top of the Technical Evaluation stage: dynamic dates, daily remarks, notes thread and date history.
 export function TechEvalPanel({ bid, readOnly, onRefresh }) {
+  const fileInput = useRef(null)
+  const [uploading, setUploading] = useState(false)
+  const [documents, setDocuments] = useState([])
+  const [docError, setDocError] = useState('')
+  const [deleteDoc, setDeleteDoc] = useState(null)
+  const [deletingDoc, setDeletingDoc] = useState(false)
+  const loadDocuments = async () => {
+    try {
+      const res = await listTenderDocs(bid.id)
+      if (!res.ok) throw new Error(res.message || 'Could not load documents')
+      setDocuments((res.data || []).filter(doc => doc.name === 'Technical Evaluation'))
+      setDocError('')
+    } catch (err) { setDocError(err.message || 'Could not load documents') }
+  }
+  useEffect(() => { loadDocuments() }, [bid.id])
   const te = bid?.tech_eval || {}
   const dates = te.dates || {}
   const log = Array.isArray(te.log) ? te.log : []
@@ -530,7 +549,21 @@ export function TechEvalPanel({ bid, readOnly, onRefresh }) {
             {activeFields.length} {activeFields.length === 1 ? 'date' : 'dates'} active
           </span>
         </div>
-        {!readOnly && availableFields.length > 0 && (
+        {!readOnly && <div className="flex items-center gap-2">
+          <input ref={fileInput} type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={async e => {
+            const file = e.target.files?.[0]; e.target.value = ''; if (!file) return
+            if (file.size > 25 * 1024 * 1024) { toast.error('File exceeds the 25 MB limit'); return }
+            setUploading(true)
+            try {
+              const res = await uploadTenderDoc(bid.id, 'Technical Evaluation', file)
+              if (!res.ok) throw new Error(res.message || res.error?.message || 'Upload failed')
+              toast.success('Document uploaded')
+              await loadDocuments()
+              onRefresh?.()
+            } catch (err) { toast.error(err.message || 'Upload failed') } finally { setUploading(false) }
+          }} />
+          <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" disabled={uploading} onClick={() => fileInput.current?.click()}><Upload className="size-3.5" />{uploading ? 'Uploading…' : 'Upload File'}</Button>
+        {availableFields.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs border-teal-300 text-teal-800 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40">
@@ -549,7 +582,21 @@ export function TechEvalPanel({ bid, readOnly, onRefresh }) {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        </div>}
       </div>
+
+      <section className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5"><FileText className="size-4" /> Technical Evaluation Documents</h4>
+        {docError ? <p className="text-xs text-destructive">{docError}</p> : documents.length === 0 ? <p className="text-xs text-muted-foreground">No documents uploaded yet.</p> : (
+          <ul className="space-y-2">{documents.map(doc => <li key={doc.id} className="flex items-center justify-between gap-2 rounded-lg border p-2">
+            <span className="text-xs break-all">{doc.original_name}</span>
+            <div className="flex shrink-0 gap-1">
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={async () => { try { const blob = await fetchTenderDocBlob(bid.id, doc.id); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = doc.original_name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) } catch (err) { toast.error(err.message || 'Download failed') } }}><Download className="size-3.5" /> Download</Button>
+              {!readOnly && <Button type="button" variant="ghost" size="sm" className="h-7 text-xs text-destructive" onClick={() => setDeleteDoc(doc)}><Trash2 className="size-3.5" /> Delete</Button>}
+            </div>
+          </li>)}</ul>
+        )}
+      </section>
 
       {/* Dynamic Lifecycle Dates Cards or Empty State */}
       {activeFields.length === 0 ? (
@@ -665,6 +712,12 @@ export function TechEvalPanel({ bid, readOnly, onRefresh }) {
           </AlertDialogContent>
         </AlertDialog>
       )}
+      {deleteDoc && <AlertDialog open onOpenChange={open => { if (!open && !deletingDoc) setDeleteDoc(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Delete document?</AlertDialogTitle><AlertDialogDescription>This will also remove “{deleteDoc.original_name}” from the tender Docs tab.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel disabled={deletingDoc}>Cancel</AlertDialogCancel><AlertDialogAction disabled={deletingDoc} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={async e => { e.preventDefault(); setDeletingDoc(true); try { const res = await deleteTenderDoc(bid.id, deleteDoc.id); if (!res.ok) throw new Error(res.message || 'Delete failed'); setDeleteDoc(null); await loadDocuments(); toast.success('Document deleted') } catch (err) { toast.error(err.message || 'Delete failed') } finally { setDeletingDoc(false) } }}>Delete</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>}
     </div>
   )
 }

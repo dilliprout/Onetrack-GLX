@@ -3,6 +3,26 @@ import { openReceipt } from './emd'
 
 const BASE = '/api/v1'
 
+export async function getChecklistFiles(bidId) {
+  const res = await apiFetch(`${BASE}/bids/${bidId}/checklist-files`)
+  return { ok: res.ok, status: res.status, ...(await res.json()) }
+}
+export async function uploadChecklistFile(bidId, itemId, file) {
+  const body = new FormData()
+  body.append('file', file)
+  const res = await apiFetch(`${BASE}/bids/${bidId}/checklists/${itemId}/file`, { method: 'POST', body })
+  return { ok: res.ok, status: res.status, ...(await res.json()) }
+}
+export async function removeChecklistFile(bidId, itemId) {
+  const res = await apiFetch(`${BASE}/bids/${bidId}/checklists/${itemId}/file`, { method: 'DELETE' })
+  return { ok: res.ok, status: res.status, ...(await res.json()) }
+}
+export async function downloadChecklistFile(bidId, itemId) {
+  const res = await apiFetch(`${BASE}/bids/${bidId}/checklists/${itemId}/file`)
+  if (!res.ok) throw new Error('Could not download checklist file')
+  return res.blob()
+}
+
 // ── Create Bid ───────────────────────────────────────────────────────────────
 // mainDoc ({ file, name }) makes it a multipart request: the tender's JSON in
 // "data" plus its main document, stored by the server in the same request.
@@ -685,6 +705,10 @@ export async function uploadPricingDoc(bidId, file) {
   const body = new FormData()
   body.append('file', file, file.name)
   return docJson(await apiFetch(`${BASE}/bids/${bidId}/pricing/upload`, { method: 'POST', body }))
+}
+
+export async function notifyPricingUpload(bidId, filename) {
+  return docJson(await apiFetch(`${BASE}/bids/${bidId}/pricing/notify-upload`, { method: 'POST', body: JSON.stringify({ filename }) }))
 }
 
 const PRICING_FILE_RE = /^\/api\/v1\/bids\/([0-9a-fA-F-]{36})\/pricing\/file\/[0-9a-f]{32}\.(pdf|png|jpg|jpeg|webp|xlsx|xls|csv|docx|txt)$/

@@ -6,6 +6,7 @@ import { readFileSync } from "fs"
 
 // The product version lives in package.json (and backend/internal/version); the app shows it.
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8"))
+const apiProxyTarget = process.env.VITE_API_PROXY_TARGET || 'http://localhost:8081'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -19,11 +20,11 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:8081',
+        target: apiProxyTarget,
         changeOrigin: true,
       },
       '/health': {
-        target: 'http://localhost:8081',
+        target: apiProxyTarget,
         changeOrigin: true,
       }
     }

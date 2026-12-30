@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   GripVertical, Trash2, Plus, Calendar, User,
   AlertTriangle, Loader2, CheckSquare, ListTodo, Check,
-  Edit2, X, Award, Building2, Download
+  Edit2, X, Award, Building2, Download, Upload
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import {
   deleteChecklist,
   reorderChecklists,
   updateChecklist,
+  getChecklistFiles, uploadChecklistFile, removeChecklistFile, downloadChecklistFile,
   updateBid
 } from '../../services/bids'
 import { logStageMicroEvent } from '../../services/auditLogger'
@@ -51,9 +52,12 @@ export function ChecklistTab({ bid, onRefresh }) {
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [items, setItems] = useState([])
+  const [checklistFiles, setChecklistFiles] = useState({})
+  const [fileBusy, setFileBusy] = useState(null)
   const [newBidderTitle, setNewBidderTitle] = useState('')
   const [newOemTitle, setNewOemTitle] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
+  const [confirmDeleteFile, setConfirmDeleteFile] = useState(null)
   const [draggedId, setDraggedId] = useState(null)
   const [editingId, setEditingId] = useState(null)
   const [editTitle, setEditTitle] = useState('')
@@ -82,6 +86,9 @@ export function ChecklistTab({ bid, onRefresh }) {
       const res = await getChecklists(bidId)
       if (res.ok && Array.isArray(res.data)) {
         setItems(res.data)
+        const files = await getChecklistFiles(bidId)
+        if (files.ok && Array.isArray(files.data)) setChecklistFiles(Object.fromEntries(files.data.map(file => [file.checklist_id, file])))
+        else toast.error('Failed to load checklist file details')
       } else {
         setItems([])
       }
@@ -370,6 +377,7 @@ export function ChecklistTab({ bid, onRefresh }) {
     const cleanTitle = item.title.replace(/^\[(Bidder|OEM)\]\s*/i, '')
     const isOemItem = isOemDocItem(item)
     const showOemPills = isOemItem && oemList.length > 1
+    const attachedFile = checklistFiles[item.id]
 
     return (
       <motion.div
@@ -499,6 +507,7 @@ export function ChecklistTab({ bid, onRefresh }) {
                   ${item.is_done ? 'line-through text-muted-foreground/75 font-normal' : ''}`}>
                   {cleanTitle}
                 </span>
+                {attachedFile && <div className="text-xs text-muted-foreground break-all">File: {attachedFile.name}</div>}
 
                 {/* Creation & Completion Info */}
                 <div className="flex items-center gap-2 text-[9px] text-muted-foreground mt-1 flex-wrap">
@@ -546,8 +555,20 @@ export function ChecklistTab({ bid, onRefresh }) {
         </div>
 
         {/* Action buttons - always visible */}
+        {attachedFile && <button type="button" title="Download document" className="p-1 rounded hover:bg-muted" onClick={async () => {
+          try { const blob = await downloadChecklistFile(bidId, item.id); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = attachedFile.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) } catch { toast.error('Failed to download document') }
+        }}><Download className="size-3.5" /></button>}
         {!isLocked && (
           <div className="shrink-0 flex items-center gap-1 text-muted-foreground">
+            <label className="p-1 rounded hover:bg-muted cursor-pointer" title={attachedFile ? 'Replace document' : 'Upload document'}>
+              <Upload className="size-3.5" />
+              <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" className="hidden" disabled={fileBusy === item.id} onChange={e => {
+                const file = e.target.files?.[0]; e.target.value = ''; if (!file) return
+                if (file.size > 25 * 1024 * 1024) { toast.error('File exceeds the 25 MB limit'); return }
+                stageGuard.guardAction(async () => { setFileBusy(item.id); try { const res = await uploadChecklistFile(bidId, item.id, file); if (!res.ok) throw new Error(res.error?.message || 'Upload failed'); toast.success('Document uploaded'); await loadChecklist() } catch (err) { toast.error(err.message || 'Upload failed') } finally { setFileBusy(null) } })
+              }} />
+            </label>
+            {attachedFile && <button type="button" title="Remove document" className="p-1 rounded hover:bg-destructive/10 hover:text-destructive" disabled={fileBusy === item.id} onClick={() => stageGuard.guardAction(() => setConfirmDeleteFile({ id: item.id, name: attachedFile.name }))}><X className="size-3.5" /></button>}
             {editingId !== item.id && (
               <button
                 type="button"
@@ -714,14 +735,14 @@ export function ChecklistTab({ bid, onRefresh }) {
 
       {/* Confirmation Dialog Modal */}
       <AnimatePresence>
-        {confirmDeleteId && (
+        {(confirmDeleteId || confirmDeleteFile) && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               className="absolute inset-0 bg-foreground/25 backdrop-blur-xs"
-              onClick={() => setConfirmDeleteId(null)}
+              onClick={() => { setConfirmDeleteId(null); setConfirmDeleteFile(null) }}
             />
 
             <motion.div
@@ -735,18 +756,18 @@ export function ChecklistTab({ bid, onRefresh }) {
                   <AlertTriangle className="size-4" />
                 </div>
                 <div className="space-y-1">
-                  <h4 className="text-sm font-semibold text-foreground">Confirm Requirement Deletion</h4>
+                  <h4 className="text-sm font-semibold text-foreground">{confirmDeleteFile ? 'Remove Document' : 'Confirm Requirement Deletion'}</h4>
                   <p className="text-xs text-muted-foreground leading-normal">
-                    Are you sure you want to delete this item? This action will remove the checklist item and log it to the stage history.
+                    {confirmDeleteFile ? `Remove the attached file “${confirmDeleteFile.name}”?` : `Are you sure you want to delete this item? This action will remove the checklist item and log it to the stage history.${checklistFiles[confirmDeleteId] ? ' Its attached document will also be deleted.' : ''}`}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">
-                <Button variant="outline" size="sm" onClick={() => setConfirmDeleteId(null)}>
+                <Button variant="outline" size="sm" onClick={() => { setConfirmDeleteId(null); setConfirmDeleteFile(null) }}>
                   Cancel
                 </Button>
-                <Button variant="destructive" size="sm" onClick={handleDeleteItem}>
+                <Button variant="destructive" size="sm" onClick={confirmDeleteFile ? async () => { const id = confirmDeleteFile.id; setConfirmDeleteFile(null); setFileBusy(id); try { const res = await removeChecklistFile(bidId, id); if (!res.ok) throw new Error(res.error?.message || 'Remove failed'); toast.success('Document removed'); await loadChecklist() } catch (err) { toast.error(err.message || 'Remove failed') } finally { setFileBusy(null) } } : handleDeleteItem}>
                   Confirm Delete
                 </Button>
               </div>

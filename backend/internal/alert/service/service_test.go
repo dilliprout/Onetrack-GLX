@@ -3,10 +3,14 @@ package service
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
+	"mime/multipart"
 	"net"
+	"net/mail"
 	"strings"
 	"sync"
 	"testing"
@@ -23,19 +27,34 @@ type stubAlertRepo struct {
 	bidNumber   string
 	accountName string
 	ctxErr      error
+	created     int
 }
 
-func (r *stubAlertRepo) CreateAlert(context.Context, *domain.Alert) error { return nil }
+func (r *stubAlertRepo) CreateAlert(context.Context, *domain.Alert) error { r.created++; return nil }
 func (r *stubAlertRepo) GetUserAlerts(context.Context, string, []string) ([]domain.Alert, error) {
 	return nil, nil
 }
-func (r *stubAlertRepo) MarkAsRead(context.Context, string, string) error         { return nil }
-func (r *stubAlertRepo) MarkAllAsRead(context.Context, string, []string) error   { return nil }
+func (r *stubAlertRepo) MarkAsRead(context.Context, string, string) error      { return nil }
+func (r *stubAlertRepo) MarkAllAsRead(context.Context, string, []string) error { return nil }
 func (r *stubAlertRepo) DeleteAlert(context.Context, string, string, []string) error {
 	return nil
 }
 func (r *stubAlertRepo) GetBidContext(context.Context, string) (string, string, error) {
 	return r.bidNumber, r.accountName, r.ctxErr
+}
+
+func TestDisabledNotificationsDoNotCreateAlerts(t *testing.T) {
+	repo := &stubAlertRepo{}
+	svc := NewAlertServiceWithNotificationsDisabled(repo, nil, nil, "", true)
+	if err := svc.CreateAlert(context.Background(), &domain.Alert{}); err == nil {
+		t.Fatal("disabled alert should return an error")
+	}
+	if repo.created != 0 {
+		t.Fatal("disabled alert should not be saved")
+	}
+	if err := svc.SendNotificationEmail(context.Background(), &domain.Alert{}); err == nil {
+		t.Fatal("disabled notification email should return an error")
+	}
 }
 
 func TestBuildAlertEmail_IncludesBidNumberAndAccountNameForTenderAlerts(t *testing.T) {
@@ -245,12 +264,14 @@ func TestCreateAlert_DeliversRealEmailOverSMTP(t *testing.T) {
 	uid := "usr-1"
 	bidID := "bid-123"
 	if err := svc.CreateAlert(context.Background(), &domain.Alert{
-		UserID:  &uid,
-		BidID:   &bidID,
-		Type:    "ACTION_REQUIRED",
-		Title:   "Technical Evaluation opened: Procurement of Microsoft 365",
-		Message: "<p>Technical Evaluation was opened by <strong>Subhalaxmi Dalei</strong>.</p>",
-		Link:    "/dashboard/tenders/bid-123?tab=stages&stage=TECHNICAL_EVALUATION",
+		Attachment:  &domain.Attachment{Name: "RFP.pdf", ContentType: "application/pdf", Data: []byte("test pdf content")},
+		Attachments: []*domain.Attachment{{Name: "pricing.txt", ContentType: "text/plain", Data: []byte("pricing data")}},
+		UserID:      &uid,
+		BidID:       &bidID,
+		Type:        "ACTION_REQUIRED",
+		Title:       "Technical Evaluation opened: Procurement of Microsoft 365",
+		Message:     "<p>Technical Evaluation was opened by <strong>Subhalaxmi Dalei</strong>.</p>",
+		Link:        "/dashboard/tenders/bid-123?tab=stages&stage=TECHNICAL_EVALUATION",
 	}); err != nil {
 		t.Fatalf("CreateAlert failed: %v", err)
 	}
@@ -267,6 +288,37 @@ func TestCreateAlert_DeliversRealEmailOverSMTP(t *testing.T) {
 		t.Fatalf("expected 1 SMTP message, got %d", len(rawMessages))
 	}
 	raw := rawMessages[0]
+	msg, err := mail.ReadMessage(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mr := multipart.NewReader(msg.Body, params["boundary"])
+	if _, err = mr.NextPart(); err != nil {
+		t.Fatal(err)
+	}
+	part, err := mr.NextPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if part.FileName() != "pricing.txt" || part.Header.Get("Content-Type") != "text/plain" {
+		t.Fatalf("unexpected attachment headers: %v", part.Header)
+	}
+	data, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, part))
+	if err != nil || string(data) != "pricing data" {
+		t.Fatalf("unexpected attachment: %q, %v", data, err)
+	}
+	part, err = mr.NextPart()
+	if err != nil || part.FileName() != "RFP.pdf" {
+		t.Fatalf("missing second attachment: %v", err)
+	}
+	data, err = io.ReadAll(base64.NewDecoder(base64.StdEncoding, part))
+	if err != nil || string(data) != "test pdf content" {
+		t.Fatalf("unexpected second attachment: %q, %v", data, err)
+	}
 	var decodedSubj string
 	for _, line := range strings.Split(raw, "\r\n") {
 		if strings.HasPrefix(line, "Subject: ") {

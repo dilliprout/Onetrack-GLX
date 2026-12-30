@@ -635,7 +635,7 @@ export function EmdDetailsDialog({ open, onClose, bid, onSuccess, initialSection
     else setUploadingRefundReceipt(true)
 
     try {
-      const res = await uploadEmdReceipt(bid.id, file)
+      const res = await uploadEmdReceipt(bid.id, file, type)
       if (res.ok && res.data?.receipt_url) {
         toast.success('Receipt uploaded successfully!')
         if (type === 'payment') {
