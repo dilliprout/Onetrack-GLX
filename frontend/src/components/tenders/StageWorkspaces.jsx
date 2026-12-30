@@ -1108,6 +1108,15 @@ export function Stage2PrimaryReviewWorkspace({ bid, onRefresh }) {
                 ? 'Set the EMD decision (Online / DD / Exempted / Not Applicable) before completing Primary Review — it decides whether Finance has to process EMD.'
                 : 'Review and confirm the document checklist before completing Primary Review.'}
         />
+        {canManageAM && !primaryReviewCompleted && (!amOemComplete || !emdDecided || !checklistConfirmed) && (
+          <p className="w-full text-xs font-medium text-rose-800 dark:text-rose-300">
+            Before completing Primary Review: {[
+              !amOemComplete && 'finalize an OEM for every product',
+              !emdDecided && 'set the EMD decision',
+              !checklistConfirmed && 'confirm the document checklist',
+            ].filter(Boolean).join('; ')}.
+          </p>
+        )}
       </div>
 
       <div className="flex gap-1 border-b border-border/60">
@@ -4041,7 +4050,12 @@ export function Stage4Workspace({ bid, onRefresh }) {
           onClose={() => setShowPricingDocDlg(false)}
           onUploaded={async (docRecord) => {
             const nextDocs = [...(Array.isArray(pricingData.customPricingDocs) ? pricingData.customPricingDocs : []), docRecord]
-            await save({ customPricingDocs: nextDocs })
+            const next = { ...pricingData, customPricingDocs: nextDocs }
+            const saved = await updateBid(bid.id, { pricing_workspace: JSON.stringify(next) })
+            if (!saved.ok) throw new Error(saved.error?.message || 'Could not save the pricing file details')
+            if (saved.status === 202) return { pending: true }
+            setPricingData(next)
+            localStorage.setItem(key4, JSON.stringify(next))
             logStageMicroEvent(bid.id, {
               fromStage: 'PRICING_REQUEST',
               toStage: 'PRICING_REQUEST',

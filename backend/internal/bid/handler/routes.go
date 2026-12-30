@@ -82,6 +82,7 @@ func RegisterBidRoutes(router *gin.RouterGroup, handler *BidHandler, importHandl
 
 		// Stage 4 optional custom pricing documents (Excel/CSV/PDF/Word/image/TXT).
 		bids.POST("/:id/pricing/upload", authMiddleware.RequirePermission("bid.edit"), handler.UploadPricingDoc)
+		bids.POST("/:id/pricing/notify-upload", authMiddleware.RequirePermission("bid.edit"), handler.NotifyPricingUpload)
 		bids.GET("/:id/pricing/file/:filename", authMiddleware.RequirePermission("bid.view"), handler.GetPricingDocFile)
 	}
 
@@ -108,6 +109,10 @@ func RegisterBidRoutes(router *gin.RouterGroup, handler *BidHandler, importHandl
 
 		// Checklists
 		bids.GET("/:id/checklists", authMiddleware.RequirePermission("bid.view"), handler.GetChecklists)
+		bids.GET("/:id/checklist-files", authMiddleware.RequirePermission("bid.view"), handler.ListChecklistFiles)
+		bids.POST("/:id/checklists/:cid/file", authMiddleware.RequirePermission("bid.edit"), handler.UploadChecklistFile)
+		bids.GET("/:id/checklists/:cid/file", authMiddleware.RequirePermission("bid.view"), handler.GetChecklistFile)
+		bids.DELETE("/:id/checklists/:cid/file", authMiddleware.RequirePermission("bid.edit"), handler.DeleteChecklistFile)
 		bids.POST("/:id/checklists", authMiddleware.RequirePermission("bid.edit"), handler.AddChecklist)
 		bids.PUT("/:id/checklists/reorder", authMiddleware.RequirePermission("bid.edit"), handler.ReorderChecklists)
 		bids.PATCH("/:id/checklists/:cid", authMiddleware.RequirePermission("bid.edit"), handler.ToggleChecklist)

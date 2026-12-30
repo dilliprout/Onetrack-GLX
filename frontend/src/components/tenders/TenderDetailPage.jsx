@@ -278,18 +278,27 @@ function StageBadge({ stage }) {
 }
 
 // ── Workflow Stepper ─────────────────────────────────────────────────────────
-function WorkflowStepper({ currentStage, stageCompletions = {} }) {
+function WorkflowStepper({ currentStage, selectedStage, stageCompletions = {}, emdSkipped, onSelectStage }) {
   const idx = WORKFLOW_STAGES_ORDERED.indexOf(currentStage)
   return (
-    <div className="overflow-x-auto pb-1">
-      <div className="flex items-center gap-0 min-w-max">
+    <div className="overflow-x-auto pb-1 pl-1">
+      <div className="flex items-start gap-0 min-w-max mt-1">
         {WORKFLOW_STAGES_ORDERED.map((stage, i) => {
           const isExplicitlyDone = stageCompletions[stage] === true
           const done = i < idx || isExplicitlyDone
           const active = i === idx && !isExplicitlyDone
+          const selected = stage === selectedStage
+          const disabled = stage === 'EMD_PROCESSING' && emdSkipped
           return (
             <React.Fragment key={stage}>
-              <div className="flex flex-col items-center gap-1">
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onSelectStage(stage)}
+                aria-current={selected ? 'step' : undefined}
+                title={disabled ? 'EMD is exempt or not applicable' : `View ${STAGE_LABELS[stage]} stage`}
+                className={`flex flex-col items-center gap-4 rounded-lg px-1 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-muted cursor-pointer'} ${selected ? 'bg-primary/10 ring-2 ring-primary/60' : ''}`}
+              >
                 <div className={`size-6 rounded-full flex items-center justify-center text-xs font-semibold border-2 transition-all
                   ${done ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                     : active ? 'bg-primary/10 border-primary text-primary ring-2 ring-primary/20 font-bold'
@@ -300,9 +309,9 @@ function WorkflowStepper({ currentStage, stageCompletions = {} }) {
                   ${active ? 'text-primary font-bold' : done ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-muted-foreground'}`}>
                   {STAGE_LABELS[stage]}
                 </span>
-              </div>
+              </button>
               {i < WORKFLOW_STAGES_ORDERED.length - 1 && (
-                <div className={`h-0.5 w-8 mb-4 mx-0.5 transition-colors ${i < idx || isExplicitlyDone ? 'bg-emerald-600' : 'bg-border'}`} />
+                <div className={`h-0.5 w-8 mt-[15px] mx-0.5 transition-colors ${i < idx || isExplicitlyDone ? 'bg-emerald-600' : 'bg-border'}`} />
               )}
             </React.Fragment>
           )
@@ -750,7 +759,7 @@ function StageDetailCard({ entry, isLatest, bid, chatMembers = [] }) {
         </div>
       </div>
 
-      {/* Micro Details Payload Inspector — skipped for TENDER_EDITED and CHAT_MESSAGE */}
+      {/* Chat Delivery & Read State Inspector */}
       {entry.event_type === 'CHAT_MESSAGE' && entry.chatMessage && (() => {
         const readMeta = getChatMessageReadMeta(entry.chatMessage)
         return (
@@ -799,8 +808,7 @@ function StageDetailCard({ entry, isLatest, bid, chatMembers = [] }) {
         )
       })()}
 
-      {/* Micro Details Payload Inspector — skipped for TENDER_EDITED, which
-          already gets the friendlier "What Changed" rendering above. */}
+      {/* Micro Details Payload Inspector — skipped for TENDER_EDITED and CHAT_MESSAGE */}
       {entry.event_type !== 'TENDER_EDITED' && entry.event_type !== 'CHAT_MESSAGE' && entry.details && typeof entry.details === 'object' && (
         <div className="pt-2 border-t border-border/60 space-y-1">
           <span className="text-muted-foreground text-[10px] font-semibold uppercase tracking-wider block">Recorded Payload Metadata</span>
@@ -3059,7 +3067,13 @@ export function TenderDetailPage({ bidId: propBidId, onBack: propOnBack }) {
 
         {/* Visual 12-Stage Stepper */}
         <div className="pt-2 border-t border-border/40">
-          <WorkflowStepper currentStage={bid.workflow_stage} stageCompletions={bid.stage_completions} />
+          <WorkflowStepper
+            currentStage={bid.workflow_stage}
+            selectedStage={activeTab === 'stages' ? (WORKFLOW_STAGES_ORDERED.includes(rawStage) ? rawStage : bid.workflow_stage) : null}
+            stageCompletions={bid.stage_completions}
+            emdSkipped={bid.emd_exempted || bid.emd_not_applicable}
+            onSelectStage={(stageKey) => setActiveTab('stages', stageKey)}
+          />
         </div>
 
         {/* Quick meta */}

@@ -134,16 +134,16 @@ const (
 // ────────────────────────────────────────
 
 type BidWorkspace struct {
-	ID                 string  `json:"id"`
-	BidNo              *string `json:"bid_no,omitempty"`
-	GemBidNo           *string `json:"gem_bid_no,omitempty"`
-	Title              string  `json:"title"`
-	OrganizationName   *string `json:"organization_name,omitempty"`
-	DepartmentName     *string `json:"department_name,omitempty"`
-	PortalSource       string  `json:"portal_source"`
-	CreationMode       string  `json:"creation_mode"`
-	WorkflowStage      string  `json:"workflow_stage"`
-	BidStatus          string  `json:"bid_status"`
+	ID               string  `json:"id"`
+	BidNo            *string `json:"bid_no,omitempty"`
+	GemBidNo         *string `json:"gem_bid_no,omitempty"`
+	Title            string  `json:"title"`
+	OrganizationName *string `json:"organization_name,omitempty"`
+	DepartmentName   *string `json:"department_name,omitempty"`
+	PortalSource     string  `json:"portal_source"`
+	CreationMode     string  `json:"creation_mode"`
+	WorkflowStage    string  `json:"workflow_stage"`
+	BidStatus        string  `json:"bid_status"`
 	// DerivedStatus is the same WON/LOST/CANCELLED/CLOSED/TECHNICAL_EVALUATION/
 	// SUBMITTED/ACTIVE bucket the stats tiles and status filter are computed
 	// from (see derivedStatusExpr) — unlike BidStatus (the raw column, which
@@ -501,26 +501,28 @@ type AddMicroEventRequest struct {
 // ────────────────────────────────────────
 
 type CreateBidRequest struct {
-	CreationMode       string   `json:"creation_mode" binding:"required,oneof=MANUAL INTELLIGENCE"`
-	Title              string   `json:"title" binding:"required"`
-	BidNo              *string  `json:"bid_no"`
-	GemBidNo           *string  `json:"gem_bid_no"`
-	OrganizationName   *string  `json:"organization_name"`
-	DepartmentName     *string  `json:"department_name"`
-	PortalSource       *string  `json:"portal_source"`
-	BidType            *string  `json:"bid_type"`
-	GemBidType         *string  `json:"gem_bid_type"`
-	Category           *string  `json:"category"`
-	Quantity           *int     `json:"quantity"`
-	OurRank            *string  `json:"our_rank"`
-	EstimatedValue     *float64 `json:"estimated_value"`
-	EMDAmount          *float64 `json:"emd_amount"`
-	EMDType            *string  `json:"emd_type"`
-	EMDExempted        *bool    `json:"emd_exempted"`
-	EMDNotApplicable   *bool    `json:"emd_not_applicable"`
-	EMDExemptionType   *string  `json:"emd_exemption_type"`
-	EMDExemptionReason *string  `json:"emd_exemption_reason"`
-	EMDExemptionTypes  []string `json:"emd_exemption_types"`
+	DeferCreationNotifications bool     `json:"-"`
+	CreationDocumentNotice     string   `json:"-"`
+	CreationMode               string   `json:"creation_mode" binding:"required,oneof=MANUAL INTELLIGENCE"`
+	Title                      string   `json:"title" binding:"required"`
+	BidNo                      *string  `json:"bid_no"`
+	GemBidNo                   *string  `json:"gem_bid_no"`
+	OrganizationName           *string  `json:"organization_name"`
+	DepartmentName             *string  `json:"department_name"`
+	PortalSource               *string  `json:"portal_source"`
+	BidType                    *string  `json:"bid_type"`
+	GemBidType                 *string  `json:"gem_bid_type"`
+	Category                   *string  `json:"category"`
+	Quantity                   *int     `json:"quantity"`
+	OurRank                    *string  `json:"our_rank"`
+	EstimatedValue             *float64 `json:"estimated_value"`
+	EMDAmount                  *float64 `json:"emd_amount"`
+	EMDType                    *string  `json:"emd_type"`
+	EMDExempted                *bool    `json:"emd_exempted"`
+	EMDNotApplicable           *bool    `json:"emd_not_applicable"`
+	EMDExemptionType           *string  `json:"emd_exemption_type"`
+	EMDExemptionReason         *string  `json:"emd_exemption_reason"`
+	EMDExemptionTypes          []string `json:"emd_exemption_types"`
 	// EMD bank / DD detail fields
 	EMDBankName               *string  `json:"emd_bank_name"`
 	EMDAccountNumber          *string  `json:"emd_account_number"`
@@ -607,34 +609,34 @@ type UpdateBidRequest struct {
 	// BidOwnerID reassigns the tender's owner. Restricted at the service layer
 	// to this tender's Account Manager / Reporting Manager (or an admin) — see
 	// bidService.UpdateBid.
-	BidOwnerID                *string `json:"bid_owner_id"`
-	ReportingManagerID        *string `json:"reporting_manager_id"`
-	AccountManagerID          *string `json:"account_manager_id"`
-	PresalesID                *string `json:"presales_id"`
-	Location                  *string `json:"location"`
-	BGDurationMonths          *int    `json:"bg_duration_months"`
-	RequestedProducts         *string `json:"requested_products"` // raw JSON string
-	PrimaryReview             *string `json:"primary_review"`     // raw JSON string
-	PostBid                   *string `json:"post_bid"`           // raw JSON string
-	DocShortfall              *string `json:"doc_shortfall"`      // raw JSON string
-	AlertNote                 *string `json:"alert_note"`         // raw JSON string — {text,label,color}
-	Remarks                   *string `json:"remarks"`
-	TechComplianceStatus      *string `json:"tech_compliance_status"`
-	QualificationStatus       *string `json:"qualification_status"`
-	WorkflowStage             *string `json:"workflow_stage,omitempty"`
-	BidStatus                 *string `json:"bid_status,omitempty"`
-	BidOutcome                *string `json:"bid_outcome,omitempty"`
+	BidOwnerID                *string  `json:"bid_owner_id"`
+	ReportingManagerID        *string  `json:"reporting_manager_id"`
+	AccountManagerID          *string  `json:"account_manager_id"`
+	PresalesID                *string  `json:"presales_id"`
+	Location                  *string  `json:"location"`
+	BGDurationMonths          *int     `json:"bg_duration_months"`
+	RequestedProducts         *string  `json:"requested_products"` // raw JSON string
+	PrimaryReview             *string  `json:"primary_review"`     // raw JSON string
+	PostBid                   *string  `json:"post_bid"`           // raw JSON string
+	DocShortfall              *string  `json:"doc_shortfall"`      // raw JSON string
+	AlertNote                 *string  `json:"alert_note"`         // raw JSON string — {text,label,color}
+	Remarks                   *string  `json:"remarks"`
+	TechComplianceStatus      *string  `json:"tech_compliance_status"`
+	QualificationStatus       *string  `json:"qualification_status"`
+	WorkflowStage             *string  `json:"workflow_stage,omitempty"`
+	BidStatus                 *string  `json:"bid_status,omitempty"`
+	BidOutcome                *string  `json:"bid_outcome,omitempty"`
 	Team                      *string  `json:"team,omitempty"`
 	ScopeType                 *string  `json:"scope_type,omitempty"`
 	SupportType               *string  `json:"support_type,omitempty"`
 	SupportPartnerName        *string  `json:"support_partner_name,omitempty"`
 	SupportPartnerNames       []string `json:"support_partner_names,omitempty"`
 	ActivityType              *string  `json:"activity_type,omitempty"`
-	ExcelBidStatus            *string `json:"excel_bid_status,omitempty"`
-	SubmissionStatus          *string `json:"submission_status,omitempty"`
-	FinancialEvaluationStatus *string `json:"financial_evaluation_status,omitempty"`
-	POReceivedStatus          *string `json:"po_received_status,omitempty"`
-	BidResult                 *string `json:"bid_result,omitempty"`
+	ExcelBidStatus            *string  `json:"excel_bid_status,omitempty"`
+	SubmissionStatus          *string  `json:"submission_status,omitempty"`
+	FinancialEvaluationStatus *string  `json:"financial_evaluation_status,omitempty"`
+	POReceivedStatus          *string  `json:"po_received_status,omitempty"`
+	BidResult                 *string  `json:"bid_result,omitempty"`
 	// Stage tracking updates
 	FinanceAlerted         *bool             `json:"finance_alerted,omitempty"`
 	EMDReady               *bool             `json:"emd_ready,omitempty"`

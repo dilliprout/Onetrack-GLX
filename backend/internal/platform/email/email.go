@@ -1,15 +1,20 @@
 package email
 
 import (
+	"bytes"
 	"crypto/tls"
+	"encoding/base64"
 	"fmt"
 	"log"
 	"mime"
+	"mime/multipart"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 
+	alertDomain "github.com/onetrack/backend/internal/alert/domain"
 	"github.com/onetrack/backend/internal/platform/config"
 )
 
@@ -30,7 +35,7 @@ func NewEmailService(cfg config.EmailConfig) *EmailService {
 // Configured says whether SMTP credentials are set. Without them SendEmail silently does nothing, which is
 // right for alerts but wrong for a bulk send that must record sent/failed.
 func (s *EmailService) Configured() bool {
-	return s.cfg.Username != "" && s.cfg.Password != ""
+	return !s.cfg.Disabled && s.cfg.Username != "" && s.cfg.Password != ""
 }
 
 func uniqueNonEmpty(emails []string) []string {
@@ -58,6 +63,25 @@ func (s *EmailService) SendEmail(to []string, subject string, htmlBody string) e
 // SendEmailWithCC hands the mail to a background goroutine and returns at once; delivery problems are only
 // logged. Alerts and OTP codes use this. Use SendNow when the caller needs the outcome.
 func (s *EmailService) SendEmailWithCC(to []string, cc []string, subject string, htmlBody string) error {
+	return s.sendWithAttachments(to, cc, subject, htmlBody, nil)
+}
+
+func (s *EmailService) SendEmailWithAttachment(to []string, subject, htmlBody string, attachment *alertDomain.Attachment) error {
+	var attachments []*alertDomain.Attachment
+	if attachment != nil {
+		attachments = append(attachments, attachment)
+	}
+	return s.sendWithAttachments(to, nil, subject, htmlBody, attachments)
+}
+
+func (s *EmailService) SendEmailWithAttachments(to []string, subject, htmlBody string, attachments []*alertDomain.Attachment) error {
+	return s.sendWithAttachments(to, nil, subject, htmlBody, attachments)
+}
+
+func (s *EmailService) sendWithAttachments(to, cc []string, subject, htmlBody string, attachments []*alertDomain.Attachment) error {
+	if s.cfg.Disabled {
+		return fmt.Errorf("email sending is disabled")
+	}
 	cleanTo := uniqueNonEmpty(to)
 	cleanCc := uniqueNonEmpty(cc)
 
@@ -70,7 +94,7 @@ func (s *EmailService) SendEmailWithCC(to []string, cc []string, subject string,
 	}
 
 	go func() {
-		if err := s.deliver(cleanTo, cleanCc, subject, htmlBody); err != nil {
+		if err := s.deliver(cleanTo, cleanCc, subject, htmlBody, attachments); err != nil {
 			log.Printf("[EmailService] Failed to send email '%s' to TO:%v CC:%v: %v", subject, cleanTo, cleanCc, err)
 			return
 		}
@@ -82,6 +106,9 @@ func (s *EmailService) SendEmailWithCC(to []string, cc []string, subject string,
 
 // SendNow sends one mail and waits for the SMTP server's answer (bounded by the timeouts above).
 func (s *EmailService) SendNow(to []string, subject string, htmlBody string) error {
+	if s.cfg.Disabled {
+		return fmt.Errorf("email sending is disabled")
+	}
 	cleanTo := uniqueNonEmpty(to)
 	if len(cleanTo) == 0 {
 		return fmt.Errorf("no recipient")
@@ -89,16 +116,15 @@ func (s *EmailService) SendNow(to []string, subject string, htmlBody string) err
 	if !s.Configured() {
 		return fmt.Errorf("email is not configured on this server")
 	}
-	return s.deliver(cleanTo, nil, subject, htmlBody)
+	return s.deliver(cleanTo, nil, subject, htmlBody, nil)
 }
 
-func (s *EmailService) deliver(to, cc []string, subject, htmlBody string) error {
+func (s *EmailService) deliver(to, cc []string, subject, htmlBody string, attachments []*alertDomain.Attachment) error {
 	from := s.cfg.Username
 	headers := []string{
 		"From: " + headerSafe(fmt.Sprintf("OneTrack Support <%s>", from)),
 		"Subject: " + mime.QEncoding.Encode("UTF-8", headerSafe(subject)), // plain ASCII stays as is
 		"MIME-Version: 1.0",
-		"Content-Type: text/html; charset=UTF-8",
 	}
 	if len(to) > 0 {
 		headers = append(headers, "To: "+headerSafe(strings.Join(to, ", ")))
@@ -106,7 +132,47 @@ func (s *EmailService) deliver(to, cc []string, subject, htmlBody string) error 
 	if len(cc) > 0 {
 		headers = append(headers, "Cc: "+headerSafe(strings.Join(cc, ", ")))
 	}
-	message := strings.Join(headers, "\r\n") + "\r\n\r\n" + htmlBody
+	var body bytes.Buffer
+	if len(attachments) == 0 {
+		headers = append(headers, "Content-Type: text/html; charset=UTF-8")
+		body.WriteString(htmlBody)
+	} else {
+		mw := multipart.NewWriter(&body)
+		headers = append(headers, "Content-Type: multipart/mixed; boundary="+mw.Boundary())
+		h := textproto.MIMEHeader{}
+		h.Set("Content-Type", "text/html; charset=UTF-8")
+		part, err := mw.CreatePart(h)
+		if err != nil {
+			return err
+		}
+		if _, err = part.Write([]byte(htmlBody)); err != nil {
+			return err
+		}
+		for _, attachment := range attachments {
+			h = textproto.MIMEHeader{}
+			h.Set("Content-Type", attachment.ContentType)
+			h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": headerSafe(attachment.Name)}))
+			h.Set("Content-Transfer-Encoding", "base64")
+			part, err = mw.CreatePart(h)
+			if err != nil {
+				return err
+			}
+			encoded := base64.StdEncoding.EncodeToString(attachment.Data)
+			for len(encoded) > 76 {
+				if _, err = part.Write([]byte(encoded[:76] + "\r\n")); err != nil {
+					return err
+				}
+				encoded = encoded[76:]
+			}
+			if _, err = part.Write([]byte(encoded + "\r\n")); err != nil {
+				return err
+			}
+		}
+		if err = mw.Close(); err != nil {
+			return err
+		}
+	}
+	message := strings.Join(headers, "\r\n") + "\r\n\r\n" + body.String()
 
 	addr := net.JoinHostPort(s.cfg.SMTPServer, s.cfg.SMTPPort)
 	dialer := &net.Dialer{Timeout: dialTimeout}

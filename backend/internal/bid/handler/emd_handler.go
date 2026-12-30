@@ -230,6 +230,7 @@ func (h *BidHandler) UploadEMDReceipt(c *gin.Context) {
 		response.BadRequest(c, err.Error(), nil)
 		return
 	}
+	h.notifyEMDProof(c.Request.Context(), bidID, c.GetString("user_id"), filename, fileHeader.Filename, c.PostForm("type") == "refund")
 
 	response.Success(c, http.StatusOK, "Receipt uploaded successfully", gin.H{
 		"filename":    filename,

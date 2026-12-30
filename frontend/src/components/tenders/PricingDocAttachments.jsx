@@ -75,8 +75,8 @@ export function PricingDocUploadDialog({ bidId, currentUser, onUploaded, onClose
         uploadedBy: currentUser?.full_name || currentUser?.username || 'User',
         uploadedById: currentUser?.id || '',
       }
-      await onUploaded(docRecord)
-      toast.success('Pricing document uploaded')
+      const result = await onUploaded(docRecord)
+      toast.success(result?.pending ? 'Pricing document submitted for approval. It will appear after approval.' : 'Pricing document uploaded')
       onClose()
     } catch (err) {
       setError(err.message || 'Network error while uploading')

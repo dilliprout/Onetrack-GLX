@@ -16,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/jackc/pgx/v5"
+	alertDomain "github.com/onetrack/backend/internal/alert/domain"
 	"github.com/onetrack/backend/internal/bid/domain"
 	"github.com/onetrack/backend/internal/bid/repository"
 	"github.com/onetrack/backend/internal/platform/response"
@@ -26,7 +27,12 @@ type BidHandler struct {
 	emdUploadDir string
 	docsDir      string
 	docs         *repository.DocsRepo
+	alerts       alertDomain.AlertService
+	appBaseURL   string
 }
+
+func (h *BidHandler) SetAlertService(alerts alertDomain.AlertService) { h.alerts = alerts }
+func (h *BidHandler) SetAppBaseURL(url string)                        { h.appBaseURL = strings.TrimRight(url, "/") }
 
 func NewBidHandler(svc domain.BidService, emdUploadDir, docsDir string, docs *repository.DocsRepo) *BidHandler {
 	return &BidHandler{svc: svc, emdUploadDir: emdUploadDir, docsDir: docsDir, docs: docs}
@@ -71,6 +77,7 @@ func (h *BidHandler) CreateBid(c *gin.Context) {
 	}
 
 	actorID := c.GetString("user_id")
+	req.DeferCreationNotifications = true
 	bid, err := h.svc.CreateBid(c.Request.Context(), &req, actorID)
 	if err != nil {
 		if errors.Is(err, domain.ErrDuplicateIdentifier) {
@@ -85,6 +92,7 @@ func (h *BidHandler) CreateBid(c *gin.Context) {
 		return
 	}
 
+	var attachment *alertDomain.Attachment
 	if docFH != nil {
 		doc, err := h.storeNewDoc(c, bid.ID, bid.Title, docName, docFH)
 		if err != nil {
@@ -101,7 +109,24 @@ func (h *BidHandler) CreateBid(c *gin.Context) {
 			return
 		}
 		h.logDocEvent(c, bid.ID, "DOCUMENT_UPLOADED", fmt.Sprintf("Document added: %s (%s)", doc.Name, doc.OriginalName))
+		if doc.SizeBytes > 20<<20 {
+			req.CreationDocumentNotice = "The document is too large to attach. Please open the application to download it."
+		} else {
+			folder, err := h.docs.Folder(c.Request.Context(), bid.ID)
+			if err == nil {
+				var data []byte
+				data, err = os.ReadFile(h.docPath(folder, doc.StoredPath))
+				if err == nil {
+					attachment = &alertDomain.Attachment{Name: doc.OriginalName, ContentType: doc.ContentType, Data: data}
+				}
+			}
+			if err != nil {
+				log.Printf("[tender-docs] could not read main document for tender %s creation emails: %v", bid.ID, err)
+				req.CreationDocumentNotice = "The document could not be attached. Please open the application to download it."
+			}
+		}
 	}
+	h.svc.NotifyTenderCreated(c.Request.Context(), &req, actorID, bid.ID, attachment)
 
 	response.Success(c, http.StatusCreated, "Bid workspace created successfully", bid)
 }
@@ -186,6 +211,12 @@ func (h *BidHandler) UpdateBid(c *gin.Context) {
 		return
 	}
 	actorID := c.GetString("user_id")
+	var wasPricingComplete bool
+	if req.StageCompletions["PRICING_REQUEST"] {
+		if previous, err := h.svc.GetBid(c.Request.Context(), id); err == nil {
+			wasPricingComplete = previous.StageCompletions["PRICING_REQUEST"]
+		}
+	}
 	rolesVal, _ := c.Get("roles")
 	actorRoles, _ := rolesVal.([]string)
 	if err := h.svc.UpdateBid(c.Request.Context(), id, &req, actorID, actorRoles); err != nil {
@@ -216,6 +247,9 @@ func (h *BidHandler) UpdateBid(c *gin.Context) {
 		}
 		response.InternalError(c, err.Error())
 		return
+	}
+	if req.StageCompletions["PRICING_REQUEST"] && !wasPricingComplete {
+		h.notifyPricing(c.Request.Context(), id, actorID, true, "", nil)
 	}
 	response.Success(c, http.StatusOK, "Bid updated successfully", nil)
 }

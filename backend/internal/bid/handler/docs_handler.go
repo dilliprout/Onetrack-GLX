@@ -231,6 +231,7 @@ func (h *BidHandler) UploadDocument(c *gin.Context) {
 		return
 	}
 	h.logDocEvent(c, bidID, "DOCUMENT_UPLOADED", fmt.Sprintf("Document added: %s (%s)", doc.Name, doc.OriginalName))
+	h.notifyDocumentUploaded(c.Request.Context(), bidID, c.GetString("user_id"), doc)
 	response.Success(c, http.StatusCreated, "Document uploaded", doc)
 }
 

@@ -7,25 +7,34 @@ import (
 )
 
 type Alert struct {
-	ID         string    `json:"id"`
-	UserID     *string   `json:"user_id,omitempty"`
-	TargetRole string    `json:"target_role,omitempty"`
-	BidID      *string   `json:"bid_id,omitempty"`
-	CreatedBy  *string   `json:"created_by,omitempty"`
-	Type       string    `json:"type"`
-	Title      string    `json:"title"`
-	Message    string    `json:"message"`
+	Attachment  *Attachment   `json:"-"`
+	Attachments []*Attachment `json:"-"`
+	ID          string        `json:"id"`
+	UserID      *string       `json:"user_id,omitempty"`
+	TargetRole  string        `json:"target_role,omitempty"`
+	BidID       *string       `json:"bid_id,omitempty"`
+	CreatedBy   *string       `json:"created_by,omitempty"`
+	Type        string        `json:"type"`
+	Title       string        `json:"title"`
+	Message     string        `json:"message"`
 	// Link is the in-app path the alert opens (and the email button points
 	// at) — see TenderLink/StageLink/ApprovalLink. Always app-relative.
-	Link       string    `json:"link,omitempty"`
-	IsRead     bool      `json:"is_read"`
-	CreatedAt  time.Time `json:"created_at"`
+	Link      string    `json:"link,omitempty"`
+	IsRead    bool      `json:"is_read"`
+	CreatedAt time.Time `json:"created_at"`
 	// BidState is CANCELLED or CLOSED when the alert's tender has since left
 	// the pipeline (read-only, set by GetUserAlerts) — the alert body is a
 	// snapshot from when it was sent, so the inbox flags it as no longer live.
 	BidState    string `json:"bid_state,omitempty"`
 	BidNumber   string `json:"bid_number,omitempty"`
 	AccountName string `json:"account_name,omitempty"`
+}
+
+// Attachment is internal-only data for an outgoing email.
+type Attachment struct {
+	Name        string
+	ContentType string
+	Data        []byte
 }
 
 // TenderLink, StageLink and ApprovalLink build the deep links alerts carry —

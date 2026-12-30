@@ -548,64 +548,8 @@ func (s *bidService) CreateBid(ctx context.Context, req *domain.CreateBidRequest
 		_ = s.repo.AddMember(ctx, id, *req.PresalesID, "PRESALES", createdBy)
 	}
 
-	// Dispatch alert & email notification for new tender creation
-	if s.alertSvc != nil {
-		bidIdCopy := id
-		gemBidNoStr := "N/A"
-		if req.GemBidNo != nil && *req.GemBidNo != "" {
-			gemBidNoStr = *req.GemBidNo
-		} else if req.BidNo != nil && *req.BidNo != "" {
-			gemBidNoStr = *req.BidNo
-		}
-
-		// No broadcast-to-every-Pre-Sales-user alert here — only the Account
-		// Manager and (if chosen) the specific Pre-Sales person assigned to
-		// this tender are notified below, plus the Reporting Manager.
-		detailTable := tenderSummaryHTML(req, gemBidNoStr)
-
-		// Directly notify the Reporting Manager (in-app alert + email, via the
-		// same CreateAlert -> dispatchAlertEmails path) that they've been
-		// assigned to a newly discovered tender.
-		if req.ReportingManagerID != nil {
-			_ = s.alertSvc.CreateAlert(ctx, &alertDomain.Alert{
-				UserID:    req.ReportingManagerID,
-				BidID:     &bidIdCopy,
-				CreatedBy: &createdBy,
-				Type:      "TENDER_ASSIGNED_REPORTING_MANAGER",
-				Title:     fmt.Sprintf("New Tender Discovered: %s", req.Title),
-				Message:   fmt.Sprintf("<p>You've been assigned as Reporting Manager for tender '%s'. Please review.</p>%s", req.Title, detailTable),
-			})
-		}
-
-		// Directly notify the Account Manager (if assigned) — they're the approving authority
-		// for this tender and own the Primary Review Go/No-Go decision next.
-		if req.AccountManagerID != nil && *req.AccountManagerID != "" {
-			_ = s.alertSvc.CreateAlert(ctx, &alertDomain.Alert{
-				UserID:    req.AccountManagerID,
-				BidID:     &bidIdCopy,
-				CreatedBy: &createdBy,
-				Type:      "TENDER_ASSIGNED_ACCOUNT_MANAGER",
-				Title:     fmt.Sprintf("You're the Account Manager: %s", req.Title),
-				Message:   fmt.Sprintf("<p>Tender '%s' has been created and assigned to you as Account Manager. Please complete Primary Review (Go/No-Go).</p>%s", req.Title, detailTable),
-			})
-		}
-
-		if req.PresalesID != nil {
-			_ = s.alertSvc.CreateAlert(ctx, &alertDomain.Alert{
-				UserID:    req.PresalesID,
-				BidID:     &bidIdCopy,
-				CreatedBy: &createdBy,
-				Type:      "TENDER_ASSIGNED_PRESALES",
-				Title:     fmt.Sprintf("New Tender for Pre-Sales: %s", req.Title),
-				Message:   fmt.Sprintf("<p>You've been assigned as Pre-Sales for tender '%s'.</p>%s", req.Title, detailTable),
-			})
-		}
-
-		// EMD processing alert is NOT sent automatically here — it must be
-		// manually triggered by an authorized user (Bid Executive/Manager/Admin)
-		// from Stage 6's "Alert Finance Team" action once EMD is actually ready
-		// to be processed. Finance is intentionally excluded from triggering
-		// their own alert (see Stage6Workspace's canTriggerEmdAlert gate).
+	if !req.DeferCreationNotifications {
+		s.NotifyTenderCreated(ctx, req, createdBy, id, nil)
 	}
 
 	// Seed Bidder doc checklists (group=BIDDER)
@@ -1775,72 +1719,195 @@ func mergePendingEditRequests(orig, final *domain.UpdateBidRequest) *domain.Upda
 
 	merged := *orig
 
-	if final.CalendarID != nil { merged.CalendarID = final.CalendarID }
-	if final.Title != nil { merged.Title = final.Title }
-	if final.BidNo != nil { merged.BidNo = final.BidNo }
-	if final.GemBidNo != nil { merged.GemBidNo = final.GemBidNo }
-	if final.OrganizationName != nil { merged.OrganizationName = final.OrganizationName }
-	if final.DepartmentName != nil { merged.DepartmentName = final.DepartmentName }
-	if final.PortalSource != nil { merged.PortalSource = final.PortalSource }
-	if final.BidType != nil { merged.BidType = final.BidType }
-	if final.GemBidType != nil { merged.GemBidType = final.GemBidType }
-	if final.Category != nil { merged.Category = final.Category }
-	if final.Quantity != nil { merged.Quantity = final.Quantity }
-	if final.OurRank != nil { merged.OurRank = final.OurRank }
-	if final.EstimatedValue != nil { merged.EstimatedValue = final.EstimatedValue }
-	if final.EMDAmount != nil { merged.EMDAmount = final.EMDAmount }
-	if final.EMDType != nil { merged.EMDType = final.EMDType }
-	if final.EMDExempted != nil { merged.EMDExempted = final.EMDExempted }
-	if final.EMDNotApplicable != nil { merged.EMDNotApplicable = final.EMDNotApplicable }
-	if final.EMDExemptionType != nil { merged.EMDExemptionType = final.EMDExemptionType }
-	if final.EMDExemptionReason != nil { merged.EMDExemptionReason = final.EMDExemptionReason }
-	if len(final.EMDExemptionTypes) > 0 { merged.EMDExemptionTypes = final.EMDExemptionTypes }
-	if final.EMDBankName != nil { merged.EMDBankName = final.EMDBankName }
-	if final.EMDAccountNumber != nil { merged.EMDAccountNumber = final.EMDAccountNumber }
-	if final.EMDIFSCCode != nil { merged.EMDIFSCCode = final.EMDIFSCCode }
-	if final.EMDBranch != nil { merged.EMDBranch = final.EMDBranch }
-	if final.EMDBeneficiary != nil { merged.EMDBeneficiary = final.EMDBeneficiary }
-	if final.EMDPayableAt != nil { merged.EMDPayableAt = final.EMDPayableAt }
-	if final.HighLevelScope != nil { merged.HighLevelScope = final.HighLevelScope }
-	if final.TenderLink != nil { merged.TenderLink = final.TenderLink }
-	if final.BGRequired != nil { merged.BGRequired = final.BGRequired }
-	if final.BGRate != nil { merged.BGRate = final.BGRate }
-	if final.StartDate != nil { merged.StartDate = final.StartDate }
-	if final.EndDate != nil { merged.EndDate = final.EndDate }
-	if final.OpeningDate != nil { merged.OpeningDate = final.OpeningDate }
-	if final.ClosingDate != nil { merged.ClosingDate = final.ClosingDate }
-	if final.EditReason != nil { merged.EditReason = final.EditReason }
-	if final.DurationMonths != nil { merged.DurationMonths = final.DurationMonths }
-	if final.Authority != nil { merged.Authority = final.Authority }
-	if final.BidOwnerID != nil { merged.BidOwnerID = final.BidOwnerID }
-	if final.ReportingManagerID != nil { merged.ReportingManagerID = final.ReportingManagerID }
-	if final.AccountManagerID != nil { merged.AccountManagerID = final.AccountManagerID }
-	if final.PresalesID != nil { merged.PresalesID = final.PresalesID }
-	if final.Location != nil { merged.Location = final.Location }
-	if final.BGDurationMonths != nil { merged.BGDurationMonths = final.BGDurationMonths }
-	if final.RequestedProducts != nil { merged.RequestedProducts = final.RequestedProducts }
-	if final.AlertNote != nil { merged.AlertNote = final.AlertNote }
-	if final.Remarks != nil { merged.Remarks = final.Remarks }
-	if final.TechComplianceStatus != nil { merged.TechComplianceStatus = final.TechComplianceStatus }
-	if final.QualificationStatus != nil { merged.QualificationStatus = final.QualificationStatus }
-	if final.WorkflowStage != nil { merged.WorkflowStage = final.WorkflowStage }
-	if final.BidStatus != nil { merged.BidStatus = final.BidStatus }
-	if final.BidOutcome != nil { merged.BidOutcome = final.BidOutcome }
-	if final.Team != nil { merged.Team = final.Team }
-	if final.ScopeType != nil { merged.ScopeType = final.ScopeType }
-	if final.SupportType != nil { merged.SupportType = final.SupportType }
-	if final.SupportPartnerName != nil { merged.SupportPartnerName = final.SupportPartnerName }
-	if final.SupportPartnerNames != nil { merged.SupportPartnerNames = final.SupportPartnerNames }
-	if final.ActivityType != nil { merged.ActivityType = final.ActivityType }
-	if final.ExcelBidStatus != nil { merged.ExcelBidStatus = final.ExcelBidStatus }
-	if final.SubmissionStatus != nil { merged.SubmissionStatus = final.SubmissionStatus }
-	if final.FinancialEvaluationStatus != nil { merged.FinancialEvaluationStatus = final.FinancialEvaluationStatus }
-	if final.POReceivedStatus != nil { merged.POReceivedStatus = final.POReceivedStatus }
-	if final.BidResult != nil { merged.BidResult = final.BidResult }
+	if final.CalendarID != nil {
+		merged.CalendarID = final.CalendarID
+	}
+	if final.Title != nil {
+		merged.Title = final.Title
+	}
+	if final.BidNo != nil {
+		merged.BidNo = final.BidNo
+	}
+	if final.GemBidNo != nil {
+		merged.GemBidNo = final.GemBidNo
+	}
+	if final.OrganizationName != nil {
+		merged.OrganizationName = final.OrganizationName
+	}
+	if final.DepartmentName != nil {
+		merged.DepartmentName = final.DepartmentName
+	}
+	if final.PortalSource != nil {
+		merged.PortalSource = final.PortalSource
+	}
+	if final.BidType != nil {
+		merged.BidType = final.BidType
+	}
+	if final.GemBidType != nil {
+		merged.GemBidType = final.GemBidType
+	}
+	if final.Category != nil {
+		merged.Category = final.Category
+	}
+	if final.Quantity != nil {
+		merged.Quantity = final.Quantity
+	}
+	if final.OurRank != nil {
+		merged.OurRank = final.OurRank
+	}
+	if final.EstimatedValue != nil {
+		merged.EstimatedValue = final.EstimatedValue
+	}
+	if final.EMDAmount != nil {
+		merged.EMDAmount = final.EMDAmount
+	}
+	if final.EMDType != nil {
+		merged.EMDType = final.EMDType
+	}
+	if final.EMDExempted != nil {
+		merged.EMDExempted = final.EMDExempted
+	}
+	if final.EMDNotApplicable != nil {
+		merged.EMDNotApplicable = final.EMDNotApplicable
+	}
+	if final.EMDExemptionType != nil {
+		merged.EMDExemptionType = final.EMDExemptionType
+	}
+	if final.EMDExemptionReason != nil {
+		merged.EMDExemptionReason = final.EMDExemptionReason
+	}
+	if len(final.EMDExemptionTypes) > 0 {
+		merged.EMDExemptionTypes = final.EMDExemptionTypes
+	}
+	if final.EMDBankName != nil {
+		merged.EMDBankName = final.EMDBankName
+	}
+	if final.EMDAccountNumber != nil {
+		merged.EMDAccountNumber = final.EMDAccountNumber
+	}
+	if final.EMDIFSCCode != nil {
+		merged.EMDIFSCCode = final.EMDIFSCCode
+	}
+	if final.EMDBranch != nil {
+		merged.EMDBranch = final.EMDBranch
+	}
+	if final.EMDBeneficiary != nil {
+		merged.EMDBeneficiary = final.EMDBeneficiary
+	}
+	if final.EMDPayableAt != nil {
+		merged.EMDPayableAt = final.EMDPayableAt
+	}
+	if final.HighLevelScope != nil {
+		merged.HighLevelScope = final.HighLevelScope
+	}
+	if final.TenderLink != nil {
+		merged.TenderLink = final.TenderLink
+	}
+	if final.BGRequired != nil {
+		merged.BGRequired = final.BGRequired
+	}
+	if final.BGRate != nil {
+		merged.BGRate = final.BGRate
+	}
+	if final.StartDate != nil {
+		merged.StartDate = final.StartDate
+	}
+	if final.EndDate != nil {
+		merged.EndDate = final.EndDate
+	}
+	if final.OpeningDate != nil {
+		merged.OpeningDate = final.OpeningDate
+	}
+	if final.ClosingDate != nil {
+		merged.ClosingDate = final.ClosingDate
+	}
+	if final.EditReason != nil {
+		merged.EditReason = final.EditReason
+	}
+	if final.DurationMonths != nil {
+		merged.DurationMonths = final.DurationMonths
+	}
+	if final.Authority != nil {
+		merged.Authority = final.Authority
+	}
+	if final.BidOwnerID != nil {
+		merged.BidOwnerID = final.BidOwnerID
+	}
+	if final.ReportingManagerID != nil {
+		merged.ReportingManagerID = final.ReportingManagerID
+	}
+	if final.AccountManagerID != nil {
+		merged.AccountManagerID = final.AccountManagerID
+	}
+	if final.PresalesID != nil {
+		merged.PresalesID = final.PresalesID
+	}
+	if final.Location != nil {
+		merged.Location = final.Location
+	}
+	if final.BGDurationMonths != nil {
+		merged.BGDurationMonths = final.BGDurationMonths
+	}
+	if final.RequestedProducts != nil {
+		merged.RequestedProducts = final.RequestedProducts
+	}
+	if final.AlertNote != nil {
+		merged.AlertNote = final.AlertNote
+	}
+	if final.Remarks != nil {
+		merged.Remarks = final.Remarks
+	}
+	if final.TechComplianceStatus != nil {
+		merged.TechComplianceStatus = final.TechComplianceStatus
+	}
+	if final.QualificationStatus != nil {
+		merged.QualificationStatus = final.QualificationStatus
+	}
+	if final.WorkflowStage != nil {
+		merged.WorkflowStage = final.WorkflowStage
+	}
+	if final.BidStatus != nil {
+		merged.BidStatus = final.BidStatus
+	}
+	if final.BidOutcome != nil {
+		merged.BidOutcome = final.BidOutcome
+	}
+	if final.Team != nil {
+		merged.Team = final.Team
+	}
+	if final.ScopeType != nil {
+		merged.ScopeType = final.ScopeType
+	}
+	if final.SupportType != nil {
+		merged.SupportType = final.SupportType
+	}
+	if final.SupportPartnerName != nil {
+		merged.SupportPartnerName = final.SupportPartnerName
+	}
+	if final.SupportPartnerNames != nil {
+		merged.SupportPartnerNames = final.SupportPartnerNames
+	}
+	if final.ActivityType != nil {
+		merged.ActivityType = final.ActivityType
+	}
+	if final.ExcelBidStatus != nil {
+		merged.ExcelBidStatus = final.ExcelBidStatus
+	}
+	if final.SubmissionStatus != nil {
+		merged.SubmissionStatus = final.SubmissionStatus
+	}
+	if final.FinancialEvaluationStatus != nil {
+		merged.FinancialEvaluationStatus = final.FinancialEvaluationStatus
+	}
+	if final.POReceivedStatus != nil {
+		merged.POReceivedStatus = final.POReceivedStatus
+	}
+	if final.BidResult != nil {
+		merged.BidResult = final.BidResult
+	}
 
 	return &merged
 }
-
 
 // submitPendingAction is the shared write path behind submitPendingEdit,
 // submitPendingCancel and submitPendingDelete: one PENDING row per bid (the
@@ -2747,113 +2814,113 @@ func buildBidResponse(bid *domain.BidWorkspace, owner *domain.UserSummary, repor
 	}
 
 	return &domain.BidResponse{
-		ID:                        bid.ID,
-		BidNo:                     bid.BidNo,
-		GemBidNo:                  bid.GemBidNo,
-		Title:                     bid.Title,
-		OrganizationName:          bid.OrganizationName,
-		DepartmentName:            bid.DepartmentName,
-		PortalSource:              bid.PortalSource,
-		CreationMode:              bid.CreationMode,
-		WorkflowStage:             bid.WorkflowStage,
-		BidStatus:                 bid.BidStatus,
-		DerivedStatus:             bid.DerivedStatus,
-		EstimatedValue:            bid.EstimatedValue,
-		EMDAmount:                 bid.EMDAmount,
-		EMDType:                   bid.EMDType,
-		EMDExempted:               bid.EMDExempted,
-		EMDNotApplicable:          bid.EMDNotApplicable,
-		EMDExemptionType:          bid.EMDExemptionType,
-		EMDExemptionReason:        bid.EMDExemptionReason,
-		EMDExemptionTypes:         bid.EMDExemptionTypes,
-		FinalBidValue:             bid.FinalBidValue,
-		L1Price:                   bid.L1Price,
-		QuotedPrice:               bid.QuotedPrice,
-		StartDate:                 bid.StartDate,
-		EndDate:                   bid.EndDate,
-		OpeningDate:               bid.OpeningDate,
-		ClosingDate:               bid.ClosingDate,
-		DurationMonths:            bid.DurationMonths,
-		Authority:                 bid.Authority,
-		HighLevelScope:            bid.HighLevelScope,
-		TenderLink:                bid.TenderLink,
-		BGRequired:                bid.BGRequired,
-		BGRate:                    bid.BGRate,
-		Category:                  bid.Category,
-		Quantity:                  bid.Quantity,
-		OurRank:                   bid.OurRank,
-		BidType:                   bid.BidType,
-		GemBidType:                bid.GemBidType,
-		QualificationStatus:       bid.QualificationStatus,
-		BidOutcome:                bid.BidOutcome,
-		OutcomeReason:             bid.OutcomeReason,
-		TechComplianceStatus:      bid.TechComplianceStatus,
-		Remarks:                   bid.Remarks,
-		CompetitorInfo:            competitorInfo,
-		Metadata:                  metadata,
-		BidOwner:                  *owner,
-		ReportingManager:          reportingManager,
-		AccountManager:            accountManager,
-		Presales:                  presales,
-		Location:                  bid.Location,
-		BGDurationMonths:          bid.BGDurationMonths,
-		RequestedProducts:         requestedProducts,
-		PrimaryReview:             primaryReview,
-		PostBid:                   postBid,
-		DocShortfall:              docShortfall,
-		TechEval:                  techEval,
-		AlertNote:                 alertNote,
-		Members:                   members,
-		Checklists:                checklists,
-		CreatedBy:                 bid.CreatedBy,
-		AISourceDocumentID:        bid.AISourceDocumentID,
-		AIExtractionConfidence:    bid.AIExtractionConfidence,
-		Team:                      bid.Team,
-		ScopeType:                 bid.ScopeType,
-		SupportType:               bid.SupportType,
-		SupportPartnerName:        effectiveSupportPartnerName(bid),
-		SupportPartnerNames:       effectiveSupportPartners(bid),
-		ActivityType:              bid.ActivityType,
-		ExcelBidStatus:            bid.ExcelBidStatus,
-		SubmissionStatus:          bid.SubmissionStatus,
-		FinancialEvaluationStatus: bid.FinancialEvaluationStatus,
-		POReceivedStatus:          bid.POReceivedStatus,
-		BidResult:                 bid.BidResult,
-		FinanceAlerted:            bid.FinanceAlerted,
-		EMDReady:                  bid.EMDReady,
-		EMDReadyDate:              bid.EMDReadyDate,
-		EMDReturned:               bid.EMDReturned,
-		EMDReturnedDate:           bid.EMDReturnedDate,
-		BGDischarged:              bid.BGDischarged,
-		BGDischargedDate:          bid.BGDischargedDate,
-		BGTargetDate:              bid.BGTargetDate,
-		POReceivedDate:            bid.POReceivedDate,
-		DeliveryComplete:          bid.DeliveryComplete,
-		DeliveryCompleteDate:      bid.DeliveryCompleteDate,
-		SubmissionDone:            bid.SubmissionDone,
-		GemSubmissionPrice:        bid.GemSubmissionPrice,
-		FinalPrice:                bid.FinalPrice,
-		TechnicalResult:           bid.TechnicalResult,
-		DisqualificationReason:    bid.DisqualificationReason,
-		FinancialResult:           bid.FinancialResult,
-		L1CompanyName:             bid.L1CompanyName,
-		PriceDifference:           bid.PriceDifference,
-		PriceDifferencePct:        bid.PriceDifferencePct,
-		EligibilityRemarks:        bid.EligibilityRemarks,
-		EMDRemarks:                bid.EMDRemarks,
-		TargetMonthDate:           bid.TargetMonthDate,
-		IsImported:                isImportedBid(bid.Metadata),
-		StageCompletions:          completions,
-		StageRemarks:              remarks,
-		StageReviews:              reviews,
-		PricingWorkspace:          pricingWorkspace,
-		OEMWorkspace:              oemWorkspace,
-		EMDBankName:               bid.EMDBankName,
-		EMDAccountNumber:          bid.EMDAccountNumber,
-		EMDIFSCCode:               bid.EMDIFSCCode,
-		EMDBranch:                 bid.EMDBranch,
-		EMDBeneficiary:            bid.EMDBeneficiary,
-		EMDPayableAt:              bid.EMDPayableAt,
+		ID:                            bid.ID,
+		BidNo:                         bid.BidNo,
+		GemBidNo:                      bid.GemBidNo,
+		Title:                         bid.Title,
+		OrganizationName:              bid.OrganizationName,
+		DepartmentName:                bid.DepartmentName,
+		PortalSource:                  bid.PortalSource,
+		CreationMode:                  bid.CreationMode,
+		WorkflowStage:                 bid.WorkflowStage,
+		BidStatus:                     bid.BidStatus,
+		DerivedStatus:                 bid.DerivedStatus,
+		EstimatedValue:                bid.EstimatedValue,
+		EMDAmount:                     bid.EMDAmount,
+		EMDType:                       bid.EMDType,
+		EMDExempted:                   bid.EMDExempted,
+		EMDNotApplicable:              bid.EMDNotApplicable,
+		EMDExemptionType:              bid.EMDExemptionType,
+		EMDExemptionReason:            bid.EMDExemptionReason,
+		EMDExemptionTypes:             bid.EMDExemptionTypes,
+		FinalBidValue:                 bid.FinalBidValue,
+		L1Price:                       bid.L1Price,
+		QuotedPrice:                   bid.QuotedPrice,
+		StartDate:                     bid.StartDate,
+		EndDate:                       bid.EndDate,
+		OpeningDate:                   bid.OpeningDate,
+		ClosingDate:                   bid.ClosingDate,
+		DurationMonths:                bid.DurationMonths,
+		Authority:                     bid.Authority,
+		HighLevelScope:                bid.HighLevelScope,
+		TenderLink:                    bid.TenderLink,
+		BGRequired:                    bid.BGRequired,
+		BGRate:                        bid.BGRate,
+		Category:                      bid.Category,
+		Quantity:                      bid.Quantity,
+		OurRank:                       bid.OurRank,
+		BidType:                       bid.BidType,
+		GemBidType:                    bid.GemBidType,
+		QualificationStatus:           bid.QualificationStatus,
+		BidOutcome:                    bid.BidOutcome,
+		OutcomeReason:                 bid.OutcomeReason,
+		TechComplianceStatus:          bid.TechComplianceStatus,
+		Remarks:                       bid.Remarks,
+		CompetitorInfo:                competitorInfo,
+		Metadata:                      metadata,
+		BidOwner:                      *owner,
+		ReportingManager:              reportingManager,
+		AccountManager:                accountManager,
+		Presales:                      presales,
+		Location:                      bid.Location,
+		BGDurationMonths:              bid.BGDurationMonths,
+		RequestedProducts:             requestedProducts,
+		PrimaryReview:                 primaryReview,
+		PostBid:                       postBid,
+		DocShortfall:                  docShortfall,
+		TechEval:                      techEval,
+		AlertNote:                     alertNote,
+		Members:                       members,
+		Checklists:                    checklists,
+		CreatedBy:                     bid.CreatedBy,
+		AISourceDocumentID:            bid.AISourceDocumentID,
+		AIExtractionConfidence:        bid.AIExtractionConfidence,
+		Team:                          bid.Team,
+		ScopeType:                     bid.ScopeType,
+		SupportType:                   bid.SupportType,
+		SupportPartnerName:            effectiveSupportPartnerName(bid),
+		SupportPartnerNames:           effectiveSupportPartners(bid),
+		ActivityType:                  bid.ActivityType,
+		ExcelBidStatus:                bid.ExcelBidStatus,
+		SubmissionStatus:              bid.SubmissionStatus,
+		FinancialEvaluationStatus:     bid.FinancialEvaluationStatus,
+		POReceivedStatus:              bid.POReceivedStatus,
+		BidResult:                     bid.BidResult,
+		FinanceAlerted:                bid.FinanceAlerted,
+		EMDReady:                      bid.EMDReady,
+		EMDReadyDate:                  bid.EMDReadyDate,
+		EMDReturned:                   bid.EMDReturned,
+		EMDReturnedDate:               bid.EMDReturnedDate,
+		BGDischarged:                  bid.BGDischarged,
+		BGDischargedDate:              bid.BGDischargedDate,
+		BGTargetDate:                  bid.BGTargetDate,
+		POReceivedDate:                bid.POReceivedDate,
+		DeliveryComplete:              bid.DeliveryComplete,
+		DeliveryCompleteDate:          bid.DeliveryCompleteDate,
+		SubmissionDone:                bid.SubmissionDone,
+		GemSubmissionPrice:            bid.GemSubmissionPrice,
+		FinalPrice:                    bid.FinalPrice,
+		TechnicalResult:               bid.TechnicalResult,
+		DisqualificationReason:        bid.DisqualificationReason,
+		FinancialResult:               bid.FinancialResult,
+		L1CompanyName:                 bid.L1CompanyName,
+		PriceDifference:               bid.PriceDifference,
+		PriceDifferencePct:            bid.PriceDifferencePct,
+		EligibilityRemarks:            bid.EligibilityRemarks,
+		EMDRemarks:                    bid.EMDRemarks,
+		TargetMonthDate:               bid.TargetMonthDate,
+		IsImported:                    isImportedBid(bid.Metadata),
+		StageCompletions:              completions,
+		StageRemarks:                  remarks,
+		StageReviews:                  reviews,
+		PricingWorkspace:              pricingWorkspace,
+		OEMWorkspace:                  oemWorkspace,
+		EMDBankName:                   bid.EMDBankName,
+		EMDAccountNumber:              bid.EMDAccountNumber,
+		EMDIFSCCode:                   bid.EMDIFSCCode,
+		EMDBranch:                     bid.EMDBranch,
+		EMDBeneficiary:                bid.EMDBeneficiary,
+		EMDPayableAt:                  bid.EMDPayableAt,
 		CreatedAt:                     bid.CreatedAt,
 		UpdatedAt:                     bid.UpdatedAt,
 		ArchivedAt:                    bid.ArchivedAt,
@@ -3480,4 +3547,73 @@ func (s *bidService) ListMyPendingApprovals(ctx context.Context, userID string) 
 		}
 	}
 	return items, nil
+}
+
+func (s *bidService) NotifyTenderCreated(ctx context.Context, req *domain.CreateBidRequest, createdBy, bidID string, attachment *alertDomain.Attachment) {
+	// Dispatch alert & email notification for new tender creation
+	if s.alertSvc != nil {
+		bidIdCopy := bidID
+		gemBidNoStr := "N/A"
+		if req.GemBidNo != nil && *req.GemBidNo != "" {
+			gemBidNoStr = *req.GemBidNo
+		} else if req.BidNo != nil && *req.BidNo != "" {
+			gemBidNoStr = *req.BidNo
+		}
+
+		// No broadcast-to-every-Pre-Sales-user alert here — only the Account
+		// Manager and (if chosen) the specific Pre-Sales person assigned to
+		// this tender are notified below, plus the Reporting Manager.
+		detailTable := tenderSummaryHTML(req, gemBidNoStr)
+		if req.CreationDocumentNotice != "" {
+			detailTable += "<p>" + req.CreationDocumentNotice + "</p>"
+		}
+
+		// Directly notify the Reporting Manager (in-app alert + email, via the
+		// same CreateAlert -> dispatchAlertEmails path) that they've been
+		// assigned to a newly discovered tender.
+		if req.ReportingManagerID != nil {
+			_ = s.alertSvc.CreateAlert(ctx, &alertDomain.Alert{
+				Attachment: attachment,
+				UserID:     req.ReportingManagerID,
+				BidID:      &bidIdCopy,
+				CreatedBy:  &createdBy,
+				Type:       "TENDER_ASSIGNED_REPORTING_MANAGER",
+				Title:      fmt.Sprintf("New Tender Discovered: %s", req.Title),
+				Message:    fmt.Sprintf("<p>You've been assigned as Reporting Manager for tender '%s'. Please review.</p>%s", req.Title, detailTable),
+			})
+		}
+
+		// Directly notify the Account Manager (if assigned) — they're the approving authority
+		// for this tender and own the Primary Review Go/No-Go decision next.
+		if req.AccountManagerID != nil && *req.AccountManagerID != "" {
+			_ = s.alertSvc.CreateAlert(ctx, &alertDomain.Alert{
+				Attachment: attachment,
+				UserID:     req.AccountManagerID,
+				BidID:      &bidIdCopy,
+				CreatedBy:  &createdBy,
+				Type:       "TENDER_ASSIGNED_ACCOUNT_MANAGER",
+				Title:      fmt.Sprintf("You're the Account Manager: %s", req.Title),
+				Message:    fmt.Sprintf("<p>Tender '%s' has been created and assigned to you as Account Manager. Please complete Primary Review (Go/No-Go).</p>%s", req.Title, detailTable),
+			})
+		}
+
+		if req.PresalesID != nil {
+			_ = s.alertSvc.CreateAlert(ctx, &alertDomain.Alert{
+				Attachment: attachment,
+				UserID:     req.PresalesID,
+				BidID:      &bidIdCopy,
+				CreatedBy:  &createdBy,
+				Type:       "TENDER_ASSIGNED_PRESALES",
+				Title:      fmt.Sprintf("New Tender for Pre-Sales: %s", req.Title),
+				Message:    fmt.Sprintf("<p>You've been assigned as Pre-Sales for tender '%s'.</p>%s", req.Title, detailTable),
+			})
+		}
+
+		// EMD processing alert is NOT sent automatically here — it must be
+		// manually triggered by an authorized user (Bid Executive/Manager/Admin)
+		// from Stage 6's "Alert Finance Team" action once EMD is actually ready
+		// to be processed. Finance is intentionally excluded from triggering
+		// their own alert (see Stage6Workspace's canTriggerEmdAlert gate).
+	}
+
 }
