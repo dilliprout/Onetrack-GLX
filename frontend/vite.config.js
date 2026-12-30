@@ -20,11 +20,11 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: apiProxyTarget,
+        target: 'http://localhost:8081',
         changeOrigin: true,
       },
       '/health': {
-        target: apiProxyTarget,
+        target: 'http://localhost:8081',
         changeOrigin: true,
       }
     }
