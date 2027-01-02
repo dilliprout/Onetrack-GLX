@@ -107,6 +107,29 @@ type BidRepository interface {
 	// CloseOpenEMD retires a not-yet-paid lifecycle row once the tender is
 	// exempted / not applicable.
 	CloseOpenEMD(ctx context.Context, bidID string) error
+
+
+	// BG (Bank Guarantee) Analytics & Lifecycle Management
+	GetBGDetails(ctx context.Context, bidID string) (*TenderBGDetails, error)
+	ListBGs(ctx context.Context) ([]TenderBGResponse, error)
+	ListBGEligibleTenders(ctx context.Context) ([]BGEligibleTender, error)
+	GetBGEvents(ctx context.Context, bidID string) ([]TenderBGEvent, error)
+	GetBGFixedDeposit(ctx context.Context, bidID string) (*TenderBGFixedDeposit, error)
+	GetBGNotificationConfig(ctx context.Context) (*BGNotificationConfig, error)
+	UpdateBGNotificationConfig(ctx context.Context, cfg *BGNotificationConfig) (*BGNotificationConfig, error)
+	WithBGTx(ctx context.Context, bidID string, fn func(tx BGTx) error) error
+}
+
+// BGTx is the unit of work behind one BG mutation.
+type BGTx interface {
+	Insert(ctx context.Context, bg *TenderBGDetails) error
+	Lock(ctx context.Context) (*TenderBGDetails, error)
+	Save(ctx context.Context, bg *TenderBGDetails) error
+	GetFD(ctx context.Context) (*TenderBGFixedDeposit, error)
+	UpsertFD(ctx context.Context, fd *TenderBGFixedDeposit) error
+	DeleteFD(ctx context.Context) error
+	SyncFDBGNumber(ctx context.Context, bgNumber string) error
+	LogEvent(ctx context.Context, entry *TenderBGEvent) error
 }
 
 // EMDTx is the unit of work behind one EMD mutation.
@@ -239,6 +262,21 @@ type BidService interface {
 	UpdateEMDRefund(ctx context.Context, bidID string, req *UpdateEMDRefundRequest, actorID string, actorRoles []string) (*TenderEMDResponse, error)
 	GetEMDAuditLogs(ctx context.Context, bidID string) ([]TenderEMDAuditLog, error)
 	TriggerEMDReturnOnLost(ctx context.Context, bidID string, actorID string, reason string)
+
+	// BG (Bank Guarantee) Analytics & Lifecycle Management
+	ListBGs(ctx context.Context, actorRoles []string) (*BGListResponse, error)
+	GetBGDetails(ctx context.Context, bidID string, actorRoles []string) (*TenderBGResponse, error)
+	CreateBG(ctx context.Context, bidID string, req *CreateBGRequest, actorID string, actorRoles []string) (*TenderBGResponse, error)
+	UpdateBG(ctx context.Context, bidID string, req *UpdateBGRequest, actorID string, actorRoles []string) (*TenderBGResponse, error)
+	ExtendBG(ctx context.Context, bidID string, req *ExtendBGRequest, actorID string, actorRoles []string) (*TenderBGResponse, error)
+	ReleaseBG(ctx context.Context, bidID string, req *ReleaseBGRequest, actorID string, actorRoles []string) (*TenderBGResponse, error)
+	EncashBG(ctx context.Context, bidID string, req *EncashBGRequest, actorID string, actorRoles []string) (*TenderBGResponse, error)
+	GetBGEvents(ctx context.Context, bidID string, actorRoles []string) ([]TenderBGEvent, error)
+	GetBGFixedDeposit(ctx context.Context, bidID string, actorRoles []string) (*TenderBGFixedDeposit, error)
+	UpsertBGFixedDeposit(ctx context.Context, bidID string, req *UpsertBGFixedDepositRequest, actorID string, actorRoles []string) (*TenderBGFixedDeposit, error)
+	DeleteBGFixedDeposit(ctx context.Context, bidID string, actorID string, actorRoles []string) error
+	GetBGNotificationConfig(ctx context.Context, actorRoles []string) (*BGNotificationConfig, error)
+	UpdateBGNotificationConfig(ctx context.Context, req *UpdateBGNotificationConfigRequest, actorID string, actorRoles []string) (*BGNotificationConfig, error)
 }
 
 type TransitionResult struct {

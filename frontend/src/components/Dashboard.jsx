@@ -6,7 +6,7 @@ import {
   Users, LayoutDashboard, Menu, X, ChevronRight,
   FileText, TrendingUp, Activity, BarChart2, ShieldCheck, Bell,
   Award, XCircle, AlertTriangle, Clock, Calendar, Filter, IndianRupee, Search, UserCheck, RefreshCw, Pencil,
-  FileSpreadsheet, Archive, Ban, MessageSquarePlus, Ticket, Hourglass, ScrollText, Settings, Target, ListChecks, Building2, Factory, MessagesSquare
+  FileSpreadsheet, Archive, Ban, MessageSquarePlus, Ticket, Hourglass, ScrollText, Settings, Target, ListChecks, Building2, Factory, MessagesSquare, Landmark
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { toBlob } from 'html-to-image'
@@ -22,6 +22,7 @@ import { authService, tokenStorage } from '../services/auth'
 import { getMyProfile, updateUserProfile } from '../services/users'
 import { getPreferences } from '../services/preferences'
 import { EMD_VIEW_ROLES } from '../lib/emdAccess'
+import { canAccessBg } from '../lib/bgAccess'
 import { useBidStore, computeEndDateRange } from '../store/useBidStore'
 import { getAlerts } from '../services/alerts'
 import { getOpenTicketCount } from '../services/tickets'
@@ -94,7 +95,8 @@ const NAV_ITEMS = [
     permission: 'analytics.view',
     children: [
       { id: 'analytics-tenders', label: 'Tender Analytics', icon: Activity, path: '/dashboard/analytics/tenders' },
-      { id: 'analytics-matrix', label: 'Owner Matrix', icon: Users, path: '/dashboard/analytics/performance-matrix' }
+      { id: 'analytics-matrix', label: 'Owner Matrix', icon: Users, path: '/dashboard/analytics/performance-matrix' },
+      { id: 'analytics-bg', label: 'BG Analytics', icon: Landmark, path: '/dashboard/analytics/bg-analytics', checkAccess: canAccessBg }
     ]
   },
   { id: 'alerts', label: 'Alerts', icon: Bell, permission: 'bid.view' },
@@ -122,6 +124,9 @@ function isChildActive(child, pathname) {
   }
   if (child.id === 'analytics-matrix') {
     return pathname.startsWith('/dashboard/analytics/performance-matrix')
+  }
+  if (child.id === 'analytics-bg') {
+    return pathname.startsWith('/dashboard/analytics/bg-analytics')
   }
   return pathname === child.path
 }
@@ -1932,11 +1937,15 @@ export default function Dashboard() {
       (!item.roles || item.roles.some(hasRole)) &&
       (!item.excludeRole || !hasRole(item.excludeRole))
     )
-    .map((item) =>
-      item.managementLabel && isManagementRole
+    .map((item) => {
+      const next = item.managementLabel && isManagementRole
         ? { ...item, label: item.managementLabel }
         : item
-    )
+      return next.children
+        ? { ...next, children: next.children.filter((c) => !c.checkAccess || c.checkAccess(hasRole)) }
+        : next
+    })
+
 
   return (
     <div className="h-screen bg-background text-foreground flex flex-col overflow-hidden">

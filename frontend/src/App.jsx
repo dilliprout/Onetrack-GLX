@@ -20,6 +20,8 @@ import { BulkImportPage } from "./components/admin/BulkImportPage"
 import { AlertsPage } from "./components/alerts/AlertsPage"
 import { AnalyticsPage } from "./components/analytics/AnalyticsPage"
 import { FeedbackPage } from "./components/feedback/FeedbackPage"
+import { BgAnalyticsPage } from "./components/analytics/BgAnalyticsPage"
+import { canAccessBg } from "./lib/bgAccess"
 import { TicketsPage } from "./components/feedback/TicketsPage"
 import { SystemLogsPage } from "./components/admin/SystemLogsPage"
 import { SettingsPage } from "./components/admin/SettingsPage"
@@ -68,6 +70,10 @@ function ExcludeRoleGuard({ role, fallback = "/dashboard" }) {
   return !hasRole(role) ? <Outlet /> : <Navigate to={fallback} replace />
 }
 
+function BgAccessGuard({ fallback = "/dashboard" }) {
+  const { hasRole } = usePermissions()
+  return canAccessBg(hasRole) ? <Outlet /> : <Navigate to={fallback} replace />
+}
 export default function App() {
   // Sync token changes across tabs (e.g. logout)
   useEffect(() => {
@@ -159,6 +165,9 @@ export default function App() {
                 <Route path="analytics" element={<Navigate to="/dashboard/analytics/tenders" replace />} />
                 <Route path="analytics/tenders" element={<AnalyticsPage defaultTab="tender-analytics" />} />
                 <Route path="analytics/performance-matrix" element={<AnalyticsPage defaultTab="owner-matrix" />} />
+              </Route>
+              <Route element={<BgAccessGuard />}>
+                <Route path="analytics/bg-analytics" element={<BgAnalyticsPage />} />
               </Route>
 
               {/* Admin sub-routes */}

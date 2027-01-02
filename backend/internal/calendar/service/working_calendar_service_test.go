@@ -40,6 +40,9 @@ type mockCalendarRepo struct {
 	shortfalls         []domain.ShortfallCandidate
 	techEvalDates      []domain.TechEvalDateCandidate
 	followUpCandidates []domain.TechEvalFollowUpCandidate
+	bgCandidates       []domain.BGReminderCandidate
+	bgConfig           *domain.BGNotificationSettings
+	bgRecipients       []domain.TenderStakeholder
 	coverage           *domain.DeadlineCoverage
 	escalations     map[string]string // tender|checklist -> claim id
 	releasedEscs    []string
@@ -223,6 +226,18 @@ func (m *mockCalendarRepo) ListTechEvalDates(ctx context.Context) ([]domain.Tech
 }
 func (m *mockCalendarRepo) ListTechEvalFollowUpCandidates(ctx context.Context) ([]domain.TechEvalFollowUpCandidate, error) {
 	return m.followUpCandidates, nil
+}
+func (m *mockCalendarRepo) ListActiveBGsForReminder(ctx context.Context) ([]domain.BGReminderCandidate, error) {
+	return m.bgCandidates, nil
+}
+func (m *mockCalendarRepo) GetBGNotificationConfig(ctx context.Context) (domain.BGNotificationSettings, error) {
+	if m.bgConfig == nil {
+		return domain.BGNotificationSettings{ReminderDays: 30, NotifyFM: true, NotifyMD: true, NotifyRM: true}, nil
+	}
+	return *m.bgConfig, nil
+}
+func (m *mockCalendarRepo) ListBGRecipients(ctx context.Context, tenderID string, includeFM, includeMD, includeRM bool) ([]domain.TenderStakeholder, error) {
+	return m.bgRecipients, nil
 }
 func (m *mockCalendarRepo) GetTenderStakeholders(ctx context.Context, tenderID string) ([]domain.TenderStakeholder, error) {
 	return m.stakeholders, nil
