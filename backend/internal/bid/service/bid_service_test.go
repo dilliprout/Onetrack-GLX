@@ -48,6 +48,11 @@ type fakeBidRepo struct {
 	emd         *domain.TenderEMDDetails
 	emdLogs     []*domain.TenderEMDAuditLog
 	emdClosed   bool
+	bg          *domain.TenderBGDetails
+	bgFD        *domain.TenderBGFixedDeposit
+	bgEvents    []domain.TenderBGEvent
+	bgConfig    *domain.BGNotificationConfig
+	bgEligible  []domain.BGEligibleTender
 	checklists  []domain.BidChecklist
 	lastToggled string // status ToggleChecklist was asked to set
 	contacts    []domain.TenderContact
@@ -236,6 +241,142 @@ func (f *fakeBidRepo) GetEMDAuditLogs(ctx context.Context, bidID string) ([]doma
 
 func (f *fakeBidRepo) CloseOpenEMD(ctx context.Context, bidID string) error {
 	f.emdClosed = true
+	return nil
+}
+
+func (f *fakeBidRepo) GetBGDetails(ctx context.Context, bidID string) (*domain.TenderBGDetails, error) {
+	if f.bg == nil || f.bg.BidID != bidID {
+		return nil, nil
+	}
+	cp := *f.bg
+	return &cp, nil
+}
+
+func (f *fakeBidRepo) ListBGs(ctx context.Context) ([]domain.TenderBGResponse, error) {
+	if f.bg == nil || f.bid == nil {
+		return []domain.TenderBGResponse{}, nil
+	}
+	return []domain.TenderBGResponse{{
+		TenderBGDetails:      *f.bg,
+		BidNo:                f.bid.BidNo,
+		GemBidNo:             f.bid.GemBidNo,
+		BidTitle:             f.bid.Title,
+		OrganizationName:     f.bid.OrganizationName,
+		WorkflowStage:        f.bid.WorkflowStage,
+		BidStatus:            f.bid.BidStatus,
+		BidOutcome:           f.bid.BidOutcome,
+		BidStartDate:         f.bid.StartDate,
+		BidEndDate:           f.bid.EndDate,
+		BidDurationMonths:    f.bid.DurationMonths,
+		DeliveryCompleteDate: f.bid.DeliveryCompleteDate,
+	}}, nil
+}
+
+func (f *fakeBidRepo) ListBGEligibleTenders(ctx context.Context) ([]domain.BGEligibleTender, error) {
+	return f.bgEligible, nil
+}
+
+func (f *fakeBidRepo) GetBGEvents(ctx context.Context, bidID string) ([]domain.TenderBGEvent, error) {
+	return append([]domain.TenderBGEvent(nil), f.bgEvents...), nil
+}
+
+func (f *fakeBidRepo) GetBGFixedDeposit(ctx context.Context, bidID string) (*domain.TenderBGFixedDeposit, error) {
+	if f.bgFD == nil || f.bgFD.BidID != bidID {
+		return nil, nil
+	}
+	cp := *f.bgFD
+	return &cp, nil
+}
+
+func (f *fakeBidRepo) GetBGNotificationConfig(ctx context.Context) (*domain.BGNotificationConfig, error) {
+	if f.bgConfig == nil {
+		return &domain.BGNotificationConfig{ReminderDays: 30, NotifyFM: true, NotifyMD: true, NotifyRM: true}, nil
+	}
+	cp := *f.bgConfig
+	return &cp, nil
+}
+
+func (f *fakeBidRepo) UpdateBGNotificationConfig(ctx context.Context, cfg *domain.BGNotificationConfig) (*domain.BGNotificationConfig, error) {
+	cp := *cfg
+	cp.UpdatedAt = time.Now().UTC()
+	f.bgConfig = &cp
+	return &cp, nil
+}
+
+func (f *fakeBidRepo) WithBGTx(ctx context.Context, bidID string, fn func(tx domain.BGTx) error) error {
+	var savedBG *domain.TenderBGDetails
+	if f.bg != nil {
+		cp := *f.bg
+		savedBG = &cp
+	}
+	savedEvents := len(f.bgEvents)
+	if err := fn(fakeBGTx{f}); err != nil {
+		f.bg = savedBG
+		f.bgEvents = f.bgEvents[:savedEvents]
+		return err
+	}
+	return nil
+}
+
+type fakeBGTx struct{ f *fakeBidRepo }
+
+func (t fakeBGTx) Insert(ctx context.Context, bg *domain.TenderBGDetails) error {
+	bg.ID = "bg-1"
+	bg.CreatedAt = time.Now().UTC()
+	bg.UpdatedAt = bg.CreatedAt
+	cp := *bg
+	t.f.bg = &cp
+	return nil
+}
+
+func (t fakeBGTx) Lock(ctx context.Context) (*domain.TenderBGDetails, error) {
+	if t.f.bg == nil {
+		return nil, nil
+	}
+	cp := *t.f.bg
+	return &cp, nil
+}
+
+func (t fakeBGTx) Save(ctx context.Context, bg *domain.TenderBGDetails) error {
+	bg.UpdatedAt = time.Now().UTC()
+	cp := *bg
+	t.f.bg = &cp
+	return nil
+}
+
+func (t fakeBGTx) GetFD(ctx context.Context) (*domain.TenderBGFixedDeposit, error) {
+	if t.f.bgFD == nil {
+		return nil, nil
+	}
+	cp := *t.f.bgFD
+	return &cp, nil
+}
+
+func (t fakeBGTx) UpsertFD(ctx context.Context, fd *domain.TenderBGFixedDeposit) error {
+	fd.ID = "fd-1"
+	fd.CreatedAt = time.Now().UTC()
+	fd.UpdatedAt = fd.CreatedAt
+	cp := *fd
+	t.f.bgFD = &cp
+	return nil
+}
+
+func (t fakeBGTx) DeleteFD(ctx context.Context) error {
+	t.f.bgFD = nil
+	return nil
+}
+
+func (t fakeBGTx) SyncFDBGNumber(ctx context.Context, bgNumber string) error {
+	if t.f.bgFD != nil {
+		t.f.bgFD.BGNumber = bgNumber
+	}
+	return nil
+}
+
+func (t fakeBGTx) LogEvent(ctx context.Context, entry *domain.TenderBGEvent) error {
+	entry.ID = "bg-ev-1"
+	entry.CreatedAt = time.Now().UTC()
+	t.f.bgEvents = append([]domain.TenderBGEvent{*entry}, t.f.bgEvents...)
 	return nil
 }
 

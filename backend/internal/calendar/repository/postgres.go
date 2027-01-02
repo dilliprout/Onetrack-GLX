@@ -912,3 +912,116 @@ func (r *postgresCalendarRepo) GetTenderStakeholders(ctx context.Context, tender
 	}
 	return stakeholders, rows.Err()
 }
+
+func (r *postgresCalendarRepo) ListActiveBGsForReminder(ctx context.Context) ([]domain.BGReminderCandidate, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT bg.bid_id, b.title, bg.bg_number, bg.issuing_bank, bg.bg_amount,
+		       bg.status, bg.expiry_date, bg.claim_end_date, bg.expected_recovery_date,
+		       b.delivery_complete_date
+		FROM bid.tender_bg_details bg
+		JOIN bid.bid_workspaces b ON b.id = bg.bid_id
+		WHERE b.archived_at IS NULL
+		  AND bg.status IN ('Issued', 'Extended')
+		ORDER BY bg.claim_end_date ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []domain.BGReminderCandidate
+	for rows.Next() {
+		var c domain.BGReminderCandidate
+		if err := rows.Scan(
+			&c.TenderID, &c.Title, &c.BGNumber, &c.IssuingBank, &c.BGAmount,
+			&c.Status, &c.ExpiryDate, &c.ClaimEndDate, &c.ExpectedRecoveryDate,
+			&c.DeliveryCompleteDate,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (r *postgresCalendarRepo) GetBGNotificationConfig(ctx context.Context) (domain.BGNotificationSettings, error) {
+	cfg := domain.BGNotificationSettings{ReminderDays: 30, NotifyFM: true, NotifyMD: true, NotifyRM: true}
+	err := r.db.QueryRow(ctx, `
+		SELECT reminder_days, notify_fm, notify_md, notify_rm
+		FROM bid.bg_notification_config
+		WHERE id = 1`).Scan(&cfg.ReminderDays, &cfg.NotifyFM, &cfg.NotifyMD, &cfg.NotifyRM)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return cfg, nil
+		}
+		return cfg, err
+	}
+	if cfg.ReminderDays < 1 {
+		cfg.ReminderDays = 30
+	}
+	return cfg, nil
+}
+
+// ListBGRecipients resolves active FM, MD, and RM users (the tender's assigned
+// reporting manager if set, otherwise users holding REPORTING_MANAGER / legacy MANAGER).
+func (r *postgresCalendarRepo) ListBGRecipients(ctx context.Context, tenderID string, includeFM, includeMD, includeRM bool) ([]domain.TenderStakeholder, error) {
+	rows, err := r.db.Query(ctx, `
+		WITH role_matches AS (
+			SELECT DISTINCT u.id AS user_id, 'Finance Manager' AS role_name
+			FROM auth.users u
+			JOIN auth.user_roles ur ON ur.user_id = u.id
+			JOIN auth.roles r ON r.id = ur.role_id
+			WHERE $2::bool AND u.is_active = true
+			  AND r.name IN ('FINANCE_MANAGER', 'FINANCE')
+
+			UNION ALL
+
+			SELECT DISTINCT u.id AS user_id, 'Managing Director' AS role_name
+			FROM auth.users u
+			JOIN auth.user_roles ur ON ur.user_id = u.id
+			JOIN auth.roles r ON r.id = ur.role_id
+			WHERE $3::bool AND u.is_active = true
+			  AND r.name IN ('MANAGING_DIRECTOR', 'ADMIN')
+
+			UNION ALL
+
+			SELECT b.reporting_manager_id AS user_id, 'Reporting Manager' AS role_name
+			FROM bid.bid_workspaces b
+			WHERE $4::bool AND b.id = $1 AND b.reporting_manager_id IS NOT NULL
+
+			UNION ALL
+
+			SELECT DISTINCT u.id AS user_id, 'Reporting Manager' AS role_name
+			FROM auth.users u
+			JOIN auth.user_roles ur ON ur.user_id = u.id
+			JOIN auth.roles r ON r.id = ur.role_id
+			WHERE $4::bool AND u.is_active = true
+			  AND NOT EXISTS (
+			      SELECT 1 FROM bid.bid_workspaces b
+			      WHERE b.id = $1 AND b.reporting_manager_id IS NOT NULL
+			  )
+			  AND r.name IN ('REPORTING_MANAGER', 'MANAGER')
+		)
+		SELECT u.id, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) AS full_name,
+		       COALESCE(u.email, '') AS email,
+		       string_agg(DISTINCT m.role_name, ', ') AS roles
+		FROM role_matches m
+		JOIN auth.users u ON u.id = m.user_id
+		WHERE u.is_active = true
+		GROUP BY u.id, u.full_name, u.username, u.email
+		ORDER BY full_name ASC`,
+		tenderID, includeFM, includeMD, includeRM)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var recipients []domain.TenderStakeholder
+	for rows.Next() {
+		var s domain.TenderStakeholder
+		if err := rows.Scan(&s.UserID, &s.FullName, &s.Email, &s.Roles); err != nil {
+			return nil, err
+		}
+		recipients = append(recipients, s)
+	}
+	return recipients, rows.Err()
+}

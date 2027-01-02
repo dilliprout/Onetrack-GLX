@@ -54,6 +54,19 @@ func RegisterBidRoutes(router *gin.RouterGroup, handler *BidHandler, importHandl
 		bids.POST("/:id/emd/upload-receipt", authMiddleware.RequireAnyRole("SUPER_ADMIN", "ADMIN", "FINANCE"), handler.UploadEMDReceipt)
 		bids.GET("/:id/emd/receipt/:filename", authMiddleware.RequireAnyRole("SUPER_ADMIN", "ADMIN", "FINANCE"), handler.GetEMDReceiptFile)
 
+
+		// BG (Bank Guarantee) Analytics & Lifecycle Management (one BG per tender; role-gated in service to FM/MD/RM/Super Admin)
+		bids.GET("/:id/bg", handler.GetBGDetails)
+		bids.POST("/:id/bg", handler.CreateBG)
+		bids.PUT("/:id/bg", handler.UpdateBG)
+		bids.POST("/:id/bg/extend", handler.ExtendBG)
+		bids.POST("/:id/bg/release", handler.ReleaseBG)
+		bids.POST("/:id/bg/encash", handler.EncashBG)
+		bids.GET("/:id/bg/events", handler.GetBGEvents)
+		bids.GET("/:id/bg/fd", handler.GetBGFixedDeposit)
+		bids.PUT("/:id/bg/fd", handler.UpsertBGFixedDeposit)
+		bids.DELETE("/:id/bg/fd", handler.DeleteBGFixedDeposit)
+
 		// Tender contacts (Contacts tab); the order route is one call for a whole drag and drop.
 		bids.GET("/:id/contacts", authMiddleware.RequirePermission("bid.view"), handler.ListContacts)
 		bids.POST("/:id/contacts", authMiddleware.RequirePermission("bid.edit"), handler.AddContact)
@@ -118,5 +131,15 @@ func RegisterBidRoutes(router *gin.RouterGroup, handler *BidHandler, importHandl
 		bids.PATCH("/:id/checklists/:cid", authMiddleware.RequirePermission("bid.edit"), handler.ToggleChecklist)
 		bids.PUT("/:id/checklists/:cid", authMiddleware.RequirePermission("bid.edit"), handler.UpdateChecklist)
 		bids.DELETE("/:id/checklists/:cid", authMiddleware.RequirePermission("bid.edit"), handler.DeleteChecklist)
+	}
+
+
+	// BG Analytics dashboard & notification config (role-gated in service to FM/MD/RM/Super Admin)
+	bgs := router.Group("/bgs")
+	bgs.Use(authMiddleware.Authenticate())
+	{
+		bgs.GET("", handler.ListBGs)
+		bgs.GET("/notification-config", handler.GetBGNotificationConfig)
+		bgs.PUT("/notification-config", handler.UpdateBGNotificationConfig)
 	}
 }

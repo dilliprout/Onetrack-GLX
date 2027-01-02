@@ -72,6 +72,12 @@ type WorkingCalendarRepository interface {
 	ListTechEvalDates(ctx context.Context) ([]TechEvalDateCandidate, error)
 	// ListTechEvalFollowUpCandidates returns open Stage 9 tenders to check for overdue follow-up remarks.
 	ListTechEvalFollowUpCandidates(ctx context.Context) ([]TechEvalFollowUpCandidate, error)
+	// ListActiveBGsForReminder returns active BG records for upcoming/overdue claim-deadline alerts.
+	ListActiveBGsForReminder(ctx context.Context) ([]BGReminderCandidate, error)
+	// GetBGNotificationConfig reads the database-backed BG reminder settings (default 30 days).
+	GetBGNotificationConfig(ctx context.Context) (BGNotificationSettings, error)
+	// ListBGRecipients returns active users holding FM, MD, or RM roles (plus the tender's RM if assigned).
+	ListBGRecipients(ctx context.Context, tenderID string, includeFM, includeMD, includeRM bool) ([]TenderStakeholder, error)
 	// GetTenderCandidate applies the same eligibility rules without the time window; nil when ineligible.
 	GetTenderCandidate(ctx context.Context, tenderID string) (*TenderDeadlineCandidate, error)
 }
@@ -128,6 +134,29 @@ type TechEvalFollowUpCandidate struct {
 	ClarDate     string
 	ExtDate      string
 }
+
+// BGNotificationSettings mirrors bid.bg_notification_config for the scheduler pass.
+type BGNotificationSettings struct {
+	ReminderDays int
+	NotifyFM     bool
+	NotifyMD     bool
+	NotifyRM     bool
+}
+
+// BGReminderCandidate is one active BG record checked by the scheduled reminder job.
+type BGReminderCandidate struct {
+	TenderID             string
+	Title                string
+	BGNumber             string
+	IssuingBank          string
+	BGAmount             float64
+	Status               string
+	ExpiryDate           time.Time
+	ClaimEndDate         time.Time
+	ExpectedRecoveryDate time.Time
+	DeliveryCompleteDate *time.Time
+}
+
 
 type WorkingCalendarService interface {
 	CalculateTender72HourDeadline(ctx context.Context, tenderID string) (*CalculateDeadlineResult, error)
